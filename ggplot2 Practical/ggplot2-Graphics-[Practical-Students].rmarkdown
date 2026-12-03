@@ -1,0 +1,591 @@
+---
+title: "`ggplot2` Graphics — Practical"
+subtitle: "Building a figure layer by layer · text and figure adapted from Douglas et al. (2023), *An Introduction to R*"
+author: "Alejandro Ordóñez"
+student: "Evelyn Marchand"
+date: today
+lang: en-GB
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: false
+    #code-tools: true
+    code-copy: true
+    #theme: flatly
+    embed-resources: true
+    smooth-scroll: true
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| echo: false
+library(tidyverse)
+library(palmerpenguins)
+library(patchwork)
+data(penguins)
+penguins <- na.omit(penguins)
+
+final_figure <- ggplot(aes( x = body_mass_g, y = flipper_length_mm), data = penguins)+
+geom_point(aes(colour = species, shape =sex), size = 2, alpha =0.6)+
+  geom_smooth(colour ="black", method ="lm", se = FALSE, linetype =2) +
+  geom_smooth(aes(colour =species), method = "lm", se =FALSE, linewidth = 0.5, 
+              colour ="black", linetype = 3) +
+  xlab("Body mass (g)") +
+  ylab("Flipper length (mm)")+
+  labs(shape = "Sex", 
+       colour = "Penguin\nSpecies", 
+       caption ="Note: Regression assumptions are unvalidated") +
+  scale_colour_manual(
+    values = c("#5C1AAe", "#AE5C1A", "#1AAE5C"), 
+    labels = c("Adelie", "Chinstrap", "Gentoo")
+  )+
+  scale_shape_manual(
+    values =c(1, 2), 
+    labels = c("female", "male")
+  )+
+  theme_classic()+
+  facet_grid(year~island)
+print(final_figure)
+```
+
+# How this practical works
+
+*Objective*: build a publication-style `ggplot2` figure from nothing, one layer at a time, using the Grammar of Graphics (data → mapping → geometry → facets → scales → labels → theme).
+
+This session runs on **13 short tasks**, in the same task → attempt → live-code rhythm as before:
+
+1.  **The task is presented** (a couple of minutes to explain what's being asked).
+2.  **You attempt it on your own** (or in pairs), for **up to 10 minutes**.
+3.  **We solve it together, live**, adding the next layer to the running figure.
+
+Every solution sits inside a collapsed **"Live-coding solution"** box — don't open it until you've had a go.
+
+Unlike the data-structures practical, this one has a single destination: by the end of Task 13, your own code should reproduce the figure below, **exactly**. We're showing it to you now — code hidden — precisely so you have a target to aim at as we add one layer at a time. This "beginning at the end" approach mirrors how the figure is actually built below: nobody writes a complex `ggplot2` call in one go: they build it up, layer by layer, checking in on progress as they go.
+
+```{r}
+#| label: reveal-target
+#| echo: false
+#| fig-width: 8
+#| fig-height: 6
+
+```
+
+Two encodings to note before we start: **colour** marks penguin species (Adelie / Chinstrap / Gentoo) and **shape** marks sex (circle = female, triangle = male). The plot is split into a grid — columns for island, rows for year. Each panel has a solid, coloured trend line per species and a single dashed black trend line ignoring species altogether.
+
+::: {.callout-note title="Before you start"}
+You'll need three packages: `ggplot2` (or the whole `tidyverse`, which includes it), `palmerpenguins`, and `patchwork`. Install anything missing, then load them and prepare the data:
+
+```{r}
+#| label: student-setup
+#| eval: false
+install.packages(c("tidyverse", "palmerpenguins", "patchwork"))
+
+library(tidyverse)
+library(palmerpenguins)
+library(patchwork)
+
+data(penguins)
+penguins <- na.omit(penguins)   # drop the few rows with missing measurements
+```
+:::
+
+## Session schedule
+
+| \# | Task | Layer(s) | Attempt | Live-code | Total |
+|:--:|---|:--:|:--:|:--:|:--:|
+|  | *Welcome & the target figure* |  |  |  | 5 min |
+| 1 | Data, mapping, and your first geom | data / mapping / geom | 5 min | 2 min | 7 min |
+| 2 | Choosing the right geom for a trend | geom | 5 min | 2 min | 7 min |
+| 3 | Controlling the smoother | geom (args) | 4 min | 2 min | 6 min |
+| 4 | Local vs. universal aesthetics | mapping | 6 min | 3 min | 9 min |
+| 5 | Small multiples with facets | facet | 6 min | 2 min | 8 min |
+| 6 | Comparing progress with `patchwork` | (composition) | 6 min | 3 min | 9 min |
+| 7 | Point size, shape, and transparency | geom (args/aes) | 5 min | 2 min | 7 min |
+| 8 | Axis labels | labels | 3 min | 2 min | 5 min |
+| 9 | Legend titles and a caption | labels | 5 min | 2 min | 7 min |
+| 10 | Switching themes | theme | 6 min | 3 min | 9 min |
+| 11 | Adding a reference line | geom | 5 min | 2 min | 7 min |
+| 12 | A second `geom_smooth()`, overridden | geom / mapping | 6 min | 3 min | 9 min |
+| 13 | Capstone: custom scales, the final figure, and saving it | scale / (export) | 10 min | 5 min | 15 min |
+|  | *Wrap-up & questions* |  |  |  | 4 min |
+| **Total** |  |  |  |  | **≈ 114 min** |
+
+: {tbl-colwidths="[5,42,13,10,10,10,10]"}
+
+# Part A — The pure `ggplot`
+
+*Objective*: build the three layers every `ggplot2` figure needs — data, mapping, geometry — and understand why `ggplot2` distinguishes "what varies with the data" from "what doesn't".
+
+## Task 1 — Data, mapping, and your first geom
+
+::: {.callout-important title="📝 Task 1 — 5 min"}
+Run `ggplot()` on its own. Not very exciting, is it?
+
+a.  Add a `data =` argument pointing at `penguins`, and a `mapping = aes(...)` putting `body_mass_g` on the x axis and `flipper_length_mm` on the y axis. Run it — still nothing plotted, but look at what *did* appear.
+b.  Add a new layer with `+ geom_point()`. Now you have your first real `ggplot`.
+c.  In one sentence: what's the difference between something that belongs inside `aes()` and something that doesn't?
+:::
+
+```{r}
+#| label: t1-sol
+# a) canvas with axes, but nothing plotted yet
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm)) 
+```
+
+```{r}
+#| label: t1-sol-b
+# b) add a geometry layer
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm)) +
+  geom_point()
+#Something that is inside aes() has to do with the actual data points on the x and y axes. 
+```
+
+
+## Task 2 — Choosing the right geom for a trend
+
+::: {.callout-important title="📝 Task 2 — 5 min"}
+We want a trend line through the cloud of points.
+
+a.  Add `+ geom_line()` to the plot from Task 1. What goes wrong?
+b.  Swap `geom_line()` for a geom actually designed to summarise a trend, and see if it looks more sensible.
+:::
+
+```{r}
+#| label: t2-sol-a
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm)) +
+  geom_point() +
+  geom_line()
+#When you add geom_line() all of the data points are connected to each other instead of identifying a trend
+```
+
+```{r}
+#| label: t2-sol-b
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm)) +
+  geom_point() +
+  geom_smooth()
+#The trend is more sensible as it demonstrates a general trend rather than connecting all of the data points 
+```
+
+## Task 3 — Controlling the smoother
+
+::: {.callout-important title="📝 Task 3 — 4 min"}
+The wiggly LOESS curve isn't what's in the target figure — that one shows a straight line with no shaded confidence band.
+
+a.  Look at `?geom_smooth` and find the argument that controls which model is fitted.
+b.  Refit the trend as a straight-line linear model, and switch off the confidence-interval ribbon.
+:::
+
+```{r}
+#| label: t3-sol
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE)
+```
+
+
+## Task 4 — Local vs. universal aesthetics
+
+::: {.callout-important title="📝 Task 4 — 6 min"}
+We want a separate trend line **per species**, not one line for everybody.
+
+a.  Inside `geom_smooth()` only, add `aes(colour = species)`. What happens to the points?
+b.  Now move `colour = species` up into the main `ggplot(aes(...))` call instead, so both the points *and* the lines pick it up.
+c.  In one sentence: what's the practical difference between putting a mapping in the main `ggplot()` call versus inside one specific geom?
+:::
+
+```{r}
+#| label: t4-sol-a
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE, aes(colour= species))
+# When the colors are added to geom_smooth, the points remain black, but the individual trendlines representing each species are colored green, blue and red. 
+```
+
+```{r}
+#| label: t4-sol-b
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE)
+
+#When put in one specific geom the color is only applied to that layer of the plot, for example the trendlines of geom_smooth. When added to the main plot, the color is applied to all of the layers below. 
+```
+
+# Part B — Multiples and composition
+
+*Objective*: split a figure into small multiples with facets, and combine separate `ggplot` objects into one composite figure with `patchwork`.
+
+## Task 5 — Small multiples with facets
+
+::: {.callout-important title="📝 Task 5 — 6 min"}
+Using the plot from Task 4(b) (points and lines coloured by species):
+
+a.  Add `facet_wrap(~ island)` and see what it does.
+b.  The target figure actually splits by **two** variables — island *and* year — arranged as a grid, not a wrapped strip. Get there using `facet_grid()`, with `year` on the rows and `island` on the columns.
+:::
+
+```{r}
+#| label: t5-sol-a
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_wrap(~island)
+#When you use face_wrap(), it splits the data into three graphs representing the body mass to flipper length of the species of penguin on each island. 
+
+```
+
+```{r}
+#| label: t5-sol-b
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)
+#There is also island and annual variation for the data
+```
+
+## Task 6 — Comparing progress with `patchwork`
+
+::: {.callout-important title="📝 Task 6 — 6 min"}
+Save your Task 5(b) plot as an object called `my_progress`. There's already a `final_figure` object sitting in your environment — the fully-built target you saw at the start.
+
+a.  Stack `my_progress` on top of `final_figure` using `patchwork`'s `/` operator.
+b.  Arrange them side by side instead, using `|`.
+c.  Label the stacked version "A)" and "B)" using `plot_annotation()`.
+:::
+
+```{r}
+#| label: t6-sol
+#Saving graph as my progress
+my_progress <- ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)
+
+#Stacking the two plots
+my_progress/final_figure
+
+
+```
+
+```{r}
+#| label: t6-sol-b
+#| fig-width: 10
+#Arranging the plots side by side
+my_progress|final_figure
+
+```
+
+```{r}
+#| label: t6-sol-c
+#| fig-height: 9
+#Plot annotation
+(my_progress/ final_figure) +
+  plot_annotation(tag_levels = "A", tag_suffix = ")")
+
+```
+
+# Part C — Customising the look
+
+*Objective*: control geometry aesthetics (size, shape, transparency), axis and legend text, and overall theme.
+
+## Task 7 — Point size, shape, and transparency
+
+::: {.callout-important title="📝 Task 7 — 5 min"}
+Starting from the Task 5(b) figure:
+
+a.  Increase the point size to `2` — decide whether this belongs inside `geom_point()` or the universal `ggplot()` call, and whether it needs `aes()`.
+b.  Map point **shape** to `sex` (circles vs. triangles) — decide whether this one needs `aes()`.
+c.  Make the points partly transparent using `alpha = 0.6`.
+:::
+
+```{r}
+#| label: t7-sol
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(size = 2) +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)
+#I only put size = 2 in the geom_point size because it does not have to do with the axis and I only want the points of the graph to change in size. 
+
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape= sex), size = 2) +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)
+# Shape = sex does need to go in aesthetics, because it varies within the data
+
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape= sex),size = 2, alpha = 0.6) +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)
+
+
+```
+
+
+## Task 8 — Axis labels
+
+::: {.callout-important title="📝 Task 8 — 3 min"}
+The default axis labels are just the raw column names. Replace them with `"Body mass (g)"` and `"Flipper length (mm)"`.
+:::
+
+```{r}
+#| label: t8-sol
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape= sex),size = 2, alpha = 0.6) +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)+ 
+  labs(
+    x = "Body mass (g)", 
+    y = "Flipper length (mm)"
+  )
+
+```
+
+## Task 9 — Legend titles and a caption
+
+::: {.callout-important title="📝 Task 9 — 5 min"}
+a.  Using `labs()`, retitle the colour legend `"Penguin\nSpecies"` (note the `\n` — it forces a line break inside the title) and the shape legend `"Sex"`.
+b.  Still inside the same `labs()` call, add a `caption` warning readers that the regression assumptions haven't been checked.
+:::
+
+```{r}
+#| label: t9-sol
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape= sex),size = 2, alpha = 0.6) +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)+ 
+  labs(
+    x = "Body mass (g)", 
+    y = "Flipper length (mm)", 
+    fill = "Penguins\nSpecies", 
+    caption = "Regression assumptions have not been checked"
+  )
+```
+
+## Task 10 — Switching themes
+
+::: {.callout-important title="📝 Task 10 — 6 min"}
+a.  Save your Task 9 plot as an object, then create four variants of it, one with each of `theme_classic()`, `theme_bw()`, `theme_minimal()`, and `theme_light()` added.
+b.  Arrange all four together in a 2×2 grid with `patchwork`, so you can compare them side by side.
+c.  Which one looks closest to the target figure?
+:::
+
+```{r}
+#| label: t10-sol
+#| fig-height: 9
+penguin_plot <-  ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape= sex),size = 2, alpha = 0.6) +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)+ 
+  labs(
+    x = "Body mass (g)", 
+    y = "Flipper length (mm)", 
+    fill = "Penguins\nSpecies", 
+    caption = "Regression assumptions have not been checked"
+  )
+
+penguin_plot_classic <- penguin_plot+
+  theme_classic()
+
+penguin_plot_bw <-  penguin_plot +
+  theme_bw()
+
+penguin_plot_minimal <- penguin_plot +
+  theme_minimal()
+
+penguin_plot_light <-  penguin_plot +
+  theme_light()
+
+penguin_grid <- penguin_plot_classic + 
+  penguin_plot_bw + 
+  penguin_plot_minimal +
+  penguin_plot_light
+print(penguin_grid)+
+  plot_annotation(tag_levels = "A", tag_suffix=(")"))
+
+#The classic theme looks closest to the target
+  
+
+```
+
+# Part D — Finishing touches
+
+*Objective*: layer a second geometry with locally overridden aesthetics, and set exact colours and shapes with manual scales.
+
+## Task 11 — Adding a reference line
+
+::: {.callout-important title="📝 Task 11 — 5 min"}
+The target figure has a dotted black horizontal line marking the **overall mean** flipper length, ignoring species, island, and year entirely.
+
+a.  Compute `mean(penguins$flipper_length_mm)` on its own first, so you know roughly what to expect.
+b.  Add a `geom_hline()` layer at that y-intercept, styled with `linetype = 3` (dotted) and `colour = "black"`. Try computing the mean *inside* the `aes()` of `geom_hline()` directly, rather than typing the number in by hand.
+:::
+
+```{r}
+#| label: t11-sol-mean
+#Calculating the mean of the penguins flipper lengths 
+mean(penguins$flipper_length_mm)
+```
+
+```{r}
+#| label: t11-sol
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape= sex),size = 2, alpha = 0.6) +
+  geom_smooth(method = lm, se = FALSE)+
+  facet_grid(year~island)+ 
+  labs(
+    x = "Body mass (g)", 
+    y = "Flipper length (mm)", 
+    fill = "Penguins\nSpecies", 
+    caption = "Regression assumptions have not been checked"
+  ) +
+  theme_classic()+ 
+  geom_hline(aes(yintercept = mean(penguins$flipper_length_mm)), 
+             color ="black",
+             linetype = 3)
+  
+```
+
+
+## Task 12 — A second `geom_smooth()`, overridden
+
+::: {.callout-important title="📝 Task 12 — 6 min"}
+The target figure has **two** sets of trend lines: the coloured, per-species ones you already have, and a single dashed black line for everyone pooled together.
+
+a.  Add a *second* `geom_smooth(method = "lm", se = FALSE)` layer.
+b.  Style it with `linetype = 2` and `colour = "black"`, directly inside that second call.
+c.  Explain why the first `geom_smooth()` still draws three coloured lines while the second draws only one black line, even though both come from a plot whose universal mapping says `colour = species`.
+:::
+
+
+```{r}
+#| label: t12-sol
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape =sex ), size = 2, alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE)+
+  geom_smooth(method = "lm", se = FALSE, linetype = 2, color = "black")+
+  facet_grid(year~island)+ 
+  labs(
+    x = "Body mass (g)", 
+    y = "Flipper length (mm)", 
+    fill = "Penguins\nSpecies", 
+    caption = "Regression assumptions have not been checked"
+  ) +
+  theme_classic()+ 
+  geom_hline(aes(yintercept = mean(penguins$flipper_length_mm)), 
+             color ="black",
+             linetype = 3)
+
+#The first geom_point has is colored by species because it is looking at the color should be the species. Teh layer argument overrides the universal default of the layer argument, when set to black this overrides the color species 
+
+```
+
+## Task 13 — Capstone: custom scales, the final figure, and saving it
+
+::: {.callout-important title="📝 Task 13 — 10 min"}
+Last step. The target figure uses specific hex colours for species and specific point shapes for sex, not `ggplot2`'s defaults.
+
+a.  Add `scale_colour_manual()`, setting `values = c("#5C1AAE", "#AE5C1A", "#1AAE5C")` and `labels = c("Adelie", "Chinstrap", "Gentoo")`.
+b.  Add `scale_shape_manual()`, setting `values = c(1, 2)` and `labels = c("female", "male")`.
+c.  Assign your complete figure to an object (e.g. `rbook_figure`), and compare it against `final_figure` with `patchwork` — do they match?
+d.  Save your figure to a PDF with `ggsave()`, at 250 × 150 mm and 300 dpi.
+:::
+
+```{r}
+#| label: t13-sol
+ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape =sex ), size = 2, alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE)+
+  geom_smooth(method = "lm", se = FALSE, linetype = 2, color = "black")+
+  facet_grid(year~island)+ 
+  labs(
+    x = "Body mass (g)", 
+    y = "Flipper length (mm)", 
+    fill = "Penguins\nSpecies", 
+    caption = "Regression assumptions have not been checked"
+  ) +
+  theme_classic()+ 
+  geom_hline(aes(yintercept = mean(penguins$flipper_length_mm)), 
+             color ="black",
+             linetype = 3)+
+  scale_color_manual(
+    values = c("#5C1AAE", "#AE5C1A", "#1AAE5C"), 
+    labels = c("Adelie", "Chinstrap", "Gentoo"))+
+  scale_shape_manual(
+    values = c(1,2), 
+    labels = c("female", "male")
+  )
+
+rbook_figure <- ggplot(data = penguins, mapping = aes(x = body_mass_g, y = flipper_length_mm, color = species)) +
+  geom_point(aes(shape =sex ), size = 2, alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE)+
+  geom_smooth(method = "lm", se = FALSE, linetype = 2, color = "black")+
+  facet_grid(year~island)+ 
+  labs(
+    x = "Body mass (g)", 
+    y = "Flipper length (mm)", 
+    color = "Penguins\nSpecies", shape ="Sex", 
+    caption = "Regression assumptions have not been checked"
+  ) +
+  theme_classic()+ 
+  geom_hline(aes(yintercept = mean(penguins$flipper_length_mm)), 
+             color ="black",
+             linetype = 3)+
+  scale_color_manual(
+    values = c("#5C1AAE", "#AE5C1A", "#1AAE5C"), 
+    labels = c("Adelie", "Chinstrap", "Gentoo"))+
+  scale_shape_manual(
+    values = c(1,2), 
+    labels = c("female", "male")
+  )
+
+
+
+
+```
+
+```{r}
+#| label: t13-sol-compare
+#| fig-height: 9
+
+rbook_figure/final_figure
+
+#The legend is flipped 
+
+```
+
+```{r}
+#| label: t13-sol-save
+#| eval: false
+#Saving figure to a pdf 
+ggsave(filename = "Final Figure PDF", 
+       plot= rbook_figure, 
+       device = pdf, 
+       width =250,
+       height = 150, 
+       units = c("mm"),
+       dpi =300)
+
+```
+
+
+# Wrap-up
+
+Every `ggplot2` figure is built from the same set of layer types, stacked with `+`:
+
+| Layer | Question it answers | Example |
+|---|---|---|
+| **Data** | Where do the values come from? | `data = penguins` |
+| **Mapping** | Which columns drive which visual channels? | `aes(x = ..., colour = species)` |
+| **Geometry** | How should each observation be drawn? | `geom_point()`, `geom_smooth()` |
+| **Facet** | Should this split into small multiples? | `facet_grid(year ~ island)` |
+| **Scale** | Exactly what values/colours/shapes represent each level? | `scale_colour_manual()` |
+| **Labels** | What should axes, legends, and captions say? | `labs()`, `xlab()`, `ylab()` |
+| **Theme** | What should the non-data ink look like? | `theme_classic()` |
+
+The habit worth keeping: whenever you want to change something about a plot, first ask *"does this vary with a variable in my data, or is it a fixed choice?"* — that tells you whether it belongs inside `aes()` or outside it, and whether it belongs in the universal `ggplot()` call or inside one specific geom.
+
