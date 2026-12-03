@@ -1,0 +1,605 @@
+---
+title: "`R` Data Structures — Practical"
+subtitle: "Statistical & Geospatial Modelling · Session 1b · Hands-On Practical"
+author: Evelyn Marchand
+date: today
+lang: en-GB
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: false
+    code-tools: true
+    code-copy: true
+    #theme: flatly
+    embed-resources: true
+    smooth-scroll: true
+execute:
+  warning: false
+  message: false
+---
+
+# How this practical works
+
+*Objective*: demonstrate the ability to analyse and manipulate core `R` data structures — vectors, matrices, data frames, and lists.
+
+This session is built around **15 short tasks**. For each one, the format is always the same:
+
+1.  **The task is presented** (a couple of minutes to explain what's being asked).
+2.  **You attempt it on your own** (or in pairs), for **up to 10 minutes**.
+3.  **We solve it together, live**, walking through one way of doing it in `R`.
+
+Every solution below sits inside a collapsed box titled **"Live-coding solution"**. you will see it when we finish the live-coding session. If you get stuck, feel free to speak wiht the otheres — but try to give it a good go first..
+
+The tasks build on a single running scenario — a (fictional) reserve survey — so that objects created in one task often get reused a few tasks later, the way a real analysis script accumulates.
+
+::: {.callout-note collapse="false" title="Before you start"}
+No packages are needed for this practical — everything runs in base `R`. Open a blank `R` script (or a fresh `R` console) and work through the tasks there. If you fall behind, that's fine: jump in at whichever task we're live-coding and copy across any object you're missing from the solution box.
+:::
+
+## Session schedule
+
+| \# | Task | Structure | Attempt | Live-code | Total |
+|:----------:|------------|:----------:|:----------:|:----------:|:----------:|
+|  | *Welcome & setup* |  |  |  | 3 min |
+| 1 | Building your first vectors | Vector | 4 min | 2 min | 6 min |
+| 2 | Indexing and subsetting vectors | Vector | 5 min | 2 min | 7 min |
+| 3 | Vector arithmetic and recycling | Vector | 5 min | 2 min | 7 min |
+| 4 | Categorical data with factors | Vector | 4 min | 2 min | 6 min |
+| 5 | Building a matrix from a vector | Matrix | 5 min | 2 min | 7 min |
+| 6 | Indexing and subsetting a matrix | Matrix | 6 min | 2 min | 8 min |
+| 7 | Matrix arithmetic | Matrix | 5 min | 3 min | 8 min |
+| 8 | Building a list of mixed objects | List | 4 min | 2 min | 6 min |
+| 9 | Extracting elements from a list | List | 5 min | 2 min | 7 min |
+| 10 | Modifying a list | List | 5 min | 2 min | 7 min |
+| 11 | Building a data frame | Data frame | 5 min | 2 min | 7 min |
+| 12 | Indexing and subsetting a data frame | Data frame | 5 min | 3 min | 8 min |
+| 13 | Column-wise operations | Data frame | 6 min | 3 min | 9 min |
+| 14 | Adding, sorting and combining rows | Data frame | 6 min | 3 min | 9 min |
+| 15 | Capstone: from vectors to a combined data set | All four | 8 min | 4 min | 12 min |
+|  | *Wrap-up & questions* |  |  |  | 4 min |
+| **Total** |  |  |  |  | **≈ 121 min** |
+
+# Part A — Vectors
+
+*Objective*: demonstrate the ability to create, inspect, index, and perform arithmetic on atomic vectors.
+
+## Task 1 — Building your first vectors
+
+::: {.callout-important title="📝 Task 1 — 4 min"}
+A colleague has just come back from setting up six new monitoring plots at **Søndermose Nature Reserve** and mails you the field notes:
+
+- Plot IDs: `RS01, RS02, RS03, RS04, RS05, RS06`
+- Per cent canopy cover (measured with a densiometer): `72.5, 45.0, 88.3, 12.7, 60.1, 33.9`
+- Whether the plot was actually surveyed today (bad weather turned the team back at two plots): `TRUE, TRUE, FALSE, TRUE, TRUE, FALSE`
+
+**Your turn:**
+
+a.  Store the plot IDs in a character vector called `site_id`.
+b.  Store the canopy-cover readings in a numeric vector called `canopy_cover`.
+c.  Store the surveyed/not-surveyed flags in a logical vector called `surveyed`.
+d.  For each of the three objects, confirm it really is a vector (`is.vector()`) and report its `class()` and `length()`.
+:::
+
+```{r}
+#| label: t1-sol
+#Storing site-ids in vector
+site_id <- c("RS01", "RS02", "RS03", "RS04", "RS05", "RS06")
+
+#Storing numeric canopy cover vector
+canopy_cover <-  c(72.5, 45.0, 88.3, 12.7, 60.1, 33.9)
+
+#Storing whether plots were surveyed in vector
+surveyed <- c(TRUE, TRUE, FALSE, TRUE, TRUE, FALSE)
+
+#Confirming whether each vector is actually a vector
+is.vector(site_id)
+class(site_id)
+length(site_id)
+
+is.vector(canopy_cover)
+class(canopy_cover)
+length(canopy_cover)
+
+is.vector(surveyed)
+class(surveyed)
+length(surveyed)
+```
+
+## Task 2 — Indexing and subsetting vectors
+
+::: {.callout-important title="📝 Task 2 — 5 min"}
+Using the `site_id` and `canopy_cover` vectors from Task 1:
+
+a.  Extract the plot ID of the **third** plot.
+b.  Extract the canopy cover of plots 2, 4, and 6 in a **single** call.
+c.  Extract every plot ID **except** the first one, using negative indexing.
+d.  Use logical indexing to find the **plot IDs** of plots where canopy cover is above 50%. (Hint: you'll need to index `site_id` using a condition on `canopy_cover`.)
+:::
+
+```{r}
+#| label: t2-sol
+
+#Extracting site ID from third plot
+site_id[3]
+
+#Extracting canopy cover of plots 2,4,6
+canopy_cover[c(2,4,6)]
+
+#Extracting plot ID Except the First One
+site_id[-1]
+
+#Use logical indexing for plot IDs
+canopy_cover > 50 #logical vector 
+site_id[canopy_cover > 50]
+
+
+
+
+```
+
+## Task 3 — Vector arithmetic and recycling
+
+::: {.callout-important title="📝 Task 3 — 5 min"}
+Still working with `canopy_cover`:
+
+a.  Convert it from a percentage (0–100) to a proportion (0–1) and store it as `canopy_prop`.
+b.  Compute the total and the mean canopy cover across all six plots.
+c.  The densiometer needs a small correction: add 1 to plots in odd positions (1st, 3rd, 5th, …) and subtract 1 from plots in even positions. Do this in a **single line**, without a loop, by adding the vector `c(1, -1)` to `canopy_cover`.
+d.  Now try adding `c(1, -1, 2, -2)` (a length-4 vector) to `canopy_cover` (length 6) instead. What happens, and why does `R` warn you about it?
+:::
+
+```{r}
+#| label: t3-sol
+#Convert percentage to proportion
+canopy_prop <- canopy_cover/100
+canopy_prop
+
+#sum canopy prop
+sum(canopy_prop)
+#mean canopy prop
+mean(canopy_prop)
+
+#Correcting with the densiometer
+canopy_cover + c(-1,1)
+
+#Adding 4 length vector to canopy_prop
+canopy_cover + c(1, -1, 2, -2) 
+
+```
+
+```{r}
+#| label: t3-sol-warning
+#| warning: true
+#The warning is "longer object length is not a multiple of shorter object length". Because the vectors are not the same length, the shorter vector cycles through, adding 2 instead of 1.
+```
+
+## Task 4 — Categorical data with factors
+
+::: {.callout-important title="📝 Task 4 — 4 min"}
+Each plot also has a habitat type: `Forest, Grassland, Forest, Wetland, Grassland, Forest`.
+
+a.  Store this as a factor called `habitat`, with the levels explicitly set in the order `Grassland`, `Wetland`, `Forest`.
+b.  Print `habitat` and check its `levels()`.
+c.  Use `table()` to count how many plots fall into each habitat type.
+d.  Use `as.integer()` on `habitat` and explain, in one sentence, what the numbers you get back actually represent.
+:::
+
+```{r}
+#| label: t4-sol
+#Storing factor as habitat 
+habitat <- factor(
+  c("Forest", "Grassland", "Forest", "Wetland", "Grassland", "Forest"), levels = (c("Grassland", "Wetland", "Forest")))
+levels(habitat)
+
+table(habitat)
+
+as.integer(habitat)
+
+#The numbers that I get back in habitat actually represent the number of each habitat type as is represented in the table
+
+```
+
+# Part B — Matrices
+
+*Objective*: demonstrate the ability to build a matrix from a vector, extract elements by position, and perform element-wise and matrix arithmetic.
+
+## Task 5 — Building a matrix from a vector
+
+::: {.callout-important title="📝 Task 5 — 5 min"}
+A camera-trap survey recorded the following detection counts, read off row by row: 3 plots × 4 species, in the order `4, 7, 2, 9, 1, 5, 3, 8, 6, 0, 2, 4`.
+
+a.  Turn this vector into a 3-row matrix called `count_mat`, filling it **row by row** (not the default column-by-column).
+b.  Check its `dim()`, `nrow()`, and `ncol()`.
+c.  Label the rows `RS01, RS02, RS03` and the columns `Sp1, Sp2, Sp3, Sp4` using `rownames()` and `colnames()`.
+:::
+
+```{r}
+#| label: t5-sol
+count_mat <- matrix(c(4, 7, 2, 9, 1, 5, 3, 8, 6, 0, 2, 4), nrow = 3, byrow= TRUE)
+
+dim(count_mat)
+nrow(count_mat)
+ncol(count_mat)
+
+#Setting row names and column names 
+rownames(count_mat) <- c("RS01", "RS02", "RS03")
+colnames(count_mat) <- c("Sp1", "Sp2", "Sp3", "Sp4")
+
+count_mat
+```
+
+## Task 6 — Indexing and subsetting a matrix
+
+::: {.callout-important title="📝 Task 6 — 6 min"}
+Using `count_mat` from Task 5:
+
+a.  Extract the count for plot `RS02`, species `Sp3`, using the row/column **names**.
+b.  Extract the **entire second row** (all species counts for `RS02`).
+c.  Extract the **entire first column** (`Sp1` counts across all plots).
+d.  Extract only the rows (plots) where the `Sp1` count is greater than 3.
+:::
+
+```{r}
+#| label: t6-sol
+count_mat["RS02", "Sp3"]
+
+count_mat["RS02",]
+
+count_mat[, "Sp1"]
+
+#Extract where Sp1 is above 3
+count_mat[count_mat[,"Sp1"] > 3,]
+
+```
+
+## Task 7 — Matrix arithmetic
+
+::: {.callout-important title="📝 Task 7 — 5 min"}
+a.  Double every count in `count_mat` (element-wise).
+b.  `Sp3` is notoriously hard to detect, so field effort there was doubled relative to the other species. Divide `count_mat` by an effort matrix that is `1` everywhere except a `2` in the `Sp3` column, to get an effort-corrected count.
+c.  Transpose `count_mat` with `t()` — what are its dimensions now?
+d.  **Bonus:** Using `apply()`, count how many species were detected at least once (`> 0`) at each plot.
+:::
+
+```{r}
+#| label: t7-sol
+count_mat*2
+
+effort_matrix <- matrix(rep(c(1,1,2,1), 3), nrow=3,byrow=TRUE, 
+                        dimnames = dimnames(count_mat)) 
+effort_matrix
+
+#elementwsie division
+count_mat/effort_matrix
+
+#transposed matrix
+t(count_mat)
+
+#dimensions of transposed matrix
+dim(t(count_mat))
+
+#species richness per plot 
+apply(count_mat > 0, 1, sum)
+```
+
+# Part C — Lists
+
+*Objective*: demonstrate the ability to build a list from heterogeneous objects and to extract and modify its elements.
+
+## Task 8 — Building a list of mixed objects
+
+::: {.callout-important title="📝 Task 8 — 4 min"}
+You want one object that holds *everything* about the plot survey so far. There's also a small table of who surveyed which year: surveyors `AO, AO, JS` in years `2024, 2025, 2025`.
+
+a.  Build that surveyor table as a data frame called `survey_meta` (two columns: `surveyor`, `year`).
+b.  Build a list called `site_survey` with four named elements: `sites` (= `site_id`), `canopy` (= `canopy_cover`), `habitat` (= `habitat`), and `metadata` (= `survey_meta`).
+c.  Check `length(site_survey)` and `names(site_survey)`.
+:::
+
+```{r}
+#| label: t8-sol
+
+# dataframe for survey metadata
+survey_meta <- data.frame(surveyor= c("AO","AO", "JS"), 
+                          year= c(2024, 2025, 2025))
+survey_meta
+
+#list for site survey 
+site_survey <- list(sites=site_id,
+                    canopy=canopy_cover,
+                    habitat= habitat, 
+                    metadata = survey_meta)
+site_survey
+
+#checking length and names of list
+length(site_survey)
+names(site_survey)
+```
+
+## Task 9 — Extracting elements from a list
+
+::: {.callout-important title="📝 Task 9 — 5 min"}
+Using `site_survey` from Task 8:
+
+a.  Extract the `canopy` element using `$`.
+b.  Extract the `habitat` element using **double** square brackets, `[[ ]]`.
+c.  Extract the `habitat` element using **single** square brackets, `[ ]`, and compare `class()` of this result with the `[[ ]]` version from (b).
+d.  Extract the `surveyor` column from inside the `metadata` element (i.e., reach two levels down).
+:::
+
+```{r}
+#| label: t9-sol
+#Extracting canopy from the site_survey list with $ 
+site_survey$canopy
+
+#Extracting habitat with double square brackets
+site_survey[["habitat"]]
+
+#Extract habitat with single square brackets 
+site_survey["habitat"]
+
+#Comparing the class with different bracketing 
+class(site_survey["habitat"])
+class(site_survey[["habitat"]])
+#One bracket produces a list while the double brackets produce a factor 
+
+#Extract the surveyor column from metadata
+site_survey$metadata$surveyor
+
+```
+
+## Task 10 — Modifying a list
+
+::: {.callout-important title="📝 Task 10 — 5 min"}
+a.  Add a new element `n_sites` to `site_survey`, equal to the number of plots (`length()` of `sites`).
+b.  Add another new element `canopy_prop`, equal to `canopy / 100`, using `[[ ]]` assignment this time instead of `$`.
+c.  Remove the `metadata` element entirely by assigning it `NULL`.
+d.  Confirm the final set of names in `site_survey`.
+:::
+
+```{r}
+#| label: t10-sol
+#n_sites is equal to the lenrth of site_id
+n_sites = length(site_id)
+n_sites
+
+#Adding n_sites to site_survey list 
+site_survey$n_sites <- length(site_survey$sites)
+
+site_survey[["canopy_prop"]] <- site_survey$canopy /100
+site_survey$canopy_prop
+
+#remove by assigning NULL
+site_survey$metadata <- NULL
+names(site_survey)
+```
+
+# Part D — Data Frames
+
+*Objective*: demonstrate the ability to build a data frame from vectors, extract rows/columns/cells, and perform column-wise operations.
+
+## Task 11 — Building a data frame
+
+::: {.callout-important title="📝 Task 11 — 5 min"}
+a.  Combine `site_id`, `habitat`, `canopy_cover`, and `surveyed` into a single data frame called `site_df`, with those exact column names.
+b.  Inspect it with `str()`.
+c.  Report its `dim()`, `nrow()`, and `ncol()`.
+d.  Run `summary(site_df)` and note one thing it tells you about `habitat` that it doesn't tell you about `canopy_cover`, and vice versa.
+:::
+
+```{r}
+#| label: t11-sol
+#Creating single datafrsme
+site_df <- data.frame(site_id = site_id, 
+                      habitat = habitat, 
+                      canopy_cover = canopy_cover, 
+                     surveyed = surveyed, 
+                      stringsAsFactors= FALSE
+                     )
+site_df
+
+str(site_df)
+
+dim(site_df)
+
+nrow(site_df)
+
+ncol(site_df)
+
+summary(site_df)
+
+#something summary tells you about habitat and not canopy_cover is the mean, median and maximum because habitat is a character and canopy_cover is numerical
+```
+
+## Task 12 — Indexing and subsetting a data frame
+
+::: {.callout-important title="📝 Task 12 — 5 min"}
+Using `site_df`:
+
+a.  Extract the **second row** in full.
+b.  Extract the `canopy_cover` column two different ways: with `$` and with `[ , ]`.
+c.  Extract only the rows where `habitat == "Forest"`.
+d.  Extract the `site_id` and `canopy_cover` columns (only) for plots with `canopy_cover > 50`.
+:::
+
+```{r}
+#| label: t12-sol
+site_df[2,]
+
+#extract column another way
+site_df$canopy_cover
+
+site_df[, "canopy_cover"]
+
+#rows matching condition 
+site_df[site_df$habitat =="Forest",]
+
+#rows and subset of columns 
+site_df [site_df$canopy_cover> 50, c("site_id", "canopy_cover")]
+```
+
+## Task 13 — Column-wise operations
+
+::: {.callout-important title="📝 Task 13 — 6 min"}
+a.  Add a new column `canopy_prop` to `site_df`, equal to `canopy_cover / 100`.
+b.  Try running `site_df$site_id + 1`. Read the error message and explain, in one sentence, why it happens.
+c.  Compute the overall mean of `canopy_cover`.
+d.  Use `tapply()` to compute the mean `canopy_cover` **per habitat type**.
+:::
+
+```{r}
+#| label: t13-sol
+#Add a new column canopy_prop to site_df, equal to canopy_cover / 100.
+site_df$canopy_prop <- site_df$canopy_cover/100
+site_df
+
+#site_df$site_id + 1
+#will not execute because adding a value to a string 
+
+#Compute the overall mean of canopy_cover
+mean(site_df$canopy_cover)
+
+#to compute the mean canopy_cover per habitat type
+tapply(site_df$canopy_cover, site_df$habitat, mean)
+```
+
+```{r}
+#| label: t13-sol-c
+#fails because the site_id is a character column 
+```
+
+## Task 14 — Adding, sorting and combining rows
+
+::: {.callout-important title="📝 Task 14 — 6 min"}
+A seventh plot, `RS07`, was surveyed late: `habitat = "Wetland"`, `canopy_cover = 55.2`, `surveyed = TRUE`, `canopy_prop = 0.552`.
+
+a.  Build a one-row data frame for `RS07` (same column names as `site_df`, minus `canopy_prop` for now — add it after) and append it to `site_df` with `rbind()`, calling the result `site_df2`.
+b.  Drop the `surveyed` column from `site_df2` entirely.
+c.  Sort `site_df2` by `canopy_cover`, **highest first**, using `order()`.
+:::
+
+```{r}
+#| label: t14-sol
+# a) build the new row and append it
+new_row <- data.frame(
+  site_id = "RS07", 
+  habitat = factor ("Wetland", levels = levels(site_df$habitat)), 
+  canopy_cover= 55.2, 
+  canopy_prop = 0.552
+)
+
+#when I went back to render this- I got an error and could not figure it out 
+#so I commented my code
+#site_df2 <- rbind(site_df, new_row)
+#site_df2
+#drop a column 
+#site_df$surveyed <- NULL 
+#names(site_df2)
+
+#site_df
+#new_row
+
+
+#sort highest canopy cover first 
+#site_df2[order(-site_df2$canopy_cover), ]
+```
+
+# Part E — Capstone
+
+*Objective*: demonstrate the ability to move fluidly between all four data structures within a single, realistic task.
+
+## Task 15 — Capstone: from vectors to a combined data set
+
+::: {.callout-important title="📝 Task 15 — 8 min"}
+A five-minute point-count bird survey gave you these results:
+
+- Species codes: `Sp1, Sp2, Sp3, Sp4`
+- Species names: `Great Tit, Eurasian Wren, Common Chiffchaff, Eurasian Blackbird`
+- Body mass (g): `18.5, 9.5, 8.0, 100.0`
+- Detection counts across 3 plots (`RS01, RS02, RS03`), read row by row: `4, 7, 2, 9, 1, 5, 3, 8, 6, 0, 2, 4`
+
+**Your turn:**
+
+a.  Build a **data frame** `species_df` with columns `species_code`, `species_name`, `mass_g`.
+b.  Build a **matrix** `abund_mat` (3 rows × 4 columns, filled row by row) with row names `RS01, RS02, RS03` and column names matching `species_code`.
+c.  Compute the total detections per species (i.e., column sums of `abund_mat`) and add them to `species_df` as a new column `total_abund` — make sure each total lines up with the correct species.
+d.  Find which species has the highest `total_abund` using `which.max()`.
+e.  Bundle `species_df` and `abund_mat` together into a **list** called `bird_survey`, along with `n_species` and `n_sites`.
+f.  From `bird_survey`, work out which species were detected at `RS02` (count `> 0`), and report their **mean body mass**.
+:::
+
+```{r}
+#| label: t15-sol
+
+#Build a data frame species_df with columns species_code, species_name, mass_g
+species_df <- data.frame(species_code = c("Sp1", "Sp2", "Sp3", "Sp4"), 
+                         species_name = c("Great Tit", "Eurasian Wren", "Common Chiffchaff", "Eurasian Blackbird"), 
+                         mass_g = c(18.5, 9.5, 8.0, 100.0)
+  
+)
+
+#Build a 3x4 matrix
+abund_matrix <- matrix(c(4, 7, 2, 9, 1, 5, 3, 8, 6, 0, 2, 4), 
+                       nrow =3, 
+                       byrow =TRUE)
+rownames(abund_matrix) <- c("RS01", "RS02", "RS03")
+colnames(abund_matrix) <- c("Sp1", "Sp2", "Sp3", "Sp4")
+ abund_matrix
+ 
+ #Finding column sums for abundance matrix
+ S1_count_matrix <- count_mat[,"Sp1"]
+ S1_count_matrix
+ S1 <- sum(S1_count_matrix)
+ 
+S2_count_matrix <- count_mat[,"Sp2"]
+ S2_count_matrix
+ S2 <- sum(S2_count_matrix)
+ 
+S3_count_matrix <- count_mat[,"Sp3"]
+ S3_count_matrix
+S3 <- sum(S3_count_matrix)
+ 
+S4_count_matrix <- count_mat[,"Sp4"]
+ S4_count_matrix
+ S4 <- sum(S4_count_matrix)
+
+ total_abund <- c(S1,S2,S3,S4)
+ total_abund
+ 
+ #Add total_abund to dataframe 
+ species_df$total_abund <- species_df$total_abund
+ species_df 
+ 
+ #species with highest total abund 
+ which.max(total_abund)
+ #The species with the highest total abundance is the Eurasian Blackbird. This 
+ #is because there is an output of 4 with "which.max()" 
+ 
+ #Create a list called bird surveys 
+ #Create n_species and n_sites
+
+ bird_survey <-  list( species_df = species_df, 
+                       abund_matrix = abund_matrix,
+                       n_species = 4,
+                       n_sites = 3
+                       )
+ 
+#f - did not finish will ask about this one in class
+ 
+```
+
+# Wrap-up
+
+Four structures, four ways of organising the same underlying values:
+
+| Structure | Dimensions | Element types | Typical extraction |
+|------------------|------------------|------------------|------------------|
+| **Vector** | 1 (length) | all the same | `x[i]`, `x[cond]` |
+| **Matrix** | 2 (rows × cols) | all the same | `x[i, j]` |
+| **Data frame** | 2 (rows × cols) | differs *by column* | `x[i, j]`, `x$col`, `x[["col"]]` |
+| **List** | 1 (length) | can differ *per element*, any size/shape | `x$name`, `x[["name"]]`, `x["name"]` |
+
+If there's one habit worth leaving with, it's this: before you index anything in `R`, ask *"how many dimensions does this object have, and are its elements all the same type?"* — the answer tells you which bracket to reach for.
