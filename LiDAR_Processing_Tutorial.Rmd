@@ -1,0 +1,713 @@
+---
+title: "Handling LiDAR Data in R"
+subtitle: "A Practical Guide to Point Cloud Processing and Vegetation Analysis"
+author: "Evelyn Marchand"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    number_sections: true
+    theme: cosmo
+    highlight: tango
+    code_folding: show
+editor_options:
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  eval = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.align = 'center',
+  fig.width = 10,
+  fig.height = 8
+)
+```
+
+---
+
+# Introduction
+
+## Learning Objectives
+
+By the end of this tutorial, you will be able to:
+
+- Load and visualize LiDAR point cloud data in R
+- Understand LiDAR data structure and attributes
+- Filter point clouds based on classification
+- Normalize point cloud heights to ground level
+- Create Digital Terrain Models (DTM) and Canopy Height Models (CHM)
+- Calculate vegetation structure metrics
+- Extract ecological information at different spatial resolutions
+- Analyze vegetation stratification and canopy density
+
+## Background on LiDAR
+
+**LiDAR** (Light Detection and Ranging) is an active remote sensing technology that measures distances by illuminating targets with laser pulses and analyzing the reflected light. Airborne Laser Scanning (ALS) systems mounted on aircraft or drones can collect millions of precise 3D points representing the Earth's surface and features on it.
+
+### Key Advantages of LiDAR:
+- **3D Information**: Captures vertical structure of vegetation
+- **High Precision**: Centimeter-level accuracy
+- **Penetration**: Can penetrate vegetation canopy to reach ground
+- **Multiple Returns**: One laser pulse can have multiple returns (e.g., canopy top, branches, ground)
+
+### Applications in Ecology:
+- Forest structure assessment
+- Biomass estimation
+- Habitat mapping
+- Biodiversity studies
+- Carbon stock quantification
+
+## About the lidR Package
+
+The **lidR** package is a comprehensive R toolkit for airborne LiDAR data manipulation and visualization. Created by Jean-Romain Roussel, it provides tools for:
+
+- Reading and writing LAS/LAZ files
+- 3D visualization
+- Ground classification
+- Digital elevation model generation
+- Tree detection and segmentation
+- Metrics calculation
+
+**Documentation**: <https://r-lidar.github.io/lidRbook/>
+
+---
+
+# Setup and Data Preparation
+
+## Installing Required Packages
+
+```{r install, eval=FALSE}
+# Install packages if not already installed
+install.packages("lidR")  # Point cloud processing
+install.packages("raster")  # Raster operations  
+install.packages("ggplot2")  # Plotting
+install.packages("sf")  # Spatial features
+```
+
+## Loading Libraries
+
+```{r load_packages}
+# Load required libraries
+library(lidR)  # LiDAR processing
+library(raster)  # Raster operations
+library(ggplot2)  # Advanced plotting
+library(sf)   # Spatial features
+```
+
+## About the Dataset
+
+You'll work with Airborne Laser Scanning (ALS) data from Aarhus University campus in Denmark. The data is in **LAZ format** (compressed LAS), which is a standard format for storing LiDAR point clouds.
+
+**Data Source**: Danish Agency for Data Supply and Infrastructure  
+**Coverage**: University Park, Aarhus (1 km × 1 km tile)  
+**Free Download**: <https://dataforsyningen.dk/data/3931>
+
+**Question 1**: What is the difference between LAS and LAZ file formats?
+LAS is the compressed form of the LAZ files. 
+---
+
+# Exercise 1: Loading and Exploring LiDAR Data
+
+## Loading the Point Cloud
+
+The `readLAS()` function loads LiDAR data into R as a LAS object.
+
+```{r load_data}
+# Load the LiDAR data
+Unipark <- readLAS("PUNKTSKY_1km_6225_574_unipark.laz")
+```
+
+## Understanding LAS Object Structure
+
+LAS objects have two main components:
+- **@header**: Metadata about the point cloud (extent, CRS, point counts, etc.)
+- **@data**: The actual point data (X, Y, Z coordinates and attributes)
+
+```{r explore_structure}
+# Examine the header information
+Unipark@header
+
+# Examine the data table
+Unipark@data
+
+# Get a summary of the point cloud
+summary(Unipark)
+```
+
+**Question 2**: What information is stored in the @header vs @data?
+The header includes information about the GPS time type, file signature, crs and version. Overall, it holds a lot of the metadata compared to what is stored in data. Data stored the actual raw data in the LAS. 
+
+## Counting Points
+
+```{r count_points}
+# Method 1: Using length() on X coordinate
+length(Unipark@data$X)
+
+# Method 2: Direct access (simpler)
+length(Unipark$X)
+
+# Alternative: Using nrow() to count rows
+nrow(Unipark)
+```
+
+**Question 3**: How many points does this LiDAR dataset contain?
+The LiDAR dataset contains 1934412 points. 
+
+## Analyzing Z-Value Distribution
+
+The Z coordinate represents elevation. Let's explore its distribution.
+
+```{r analyze_z}
+# Basic histogram using base R
+hist(Unipark$Z,
+     xlab = "Elevation",
+     main = "Distribution of Elevation Values",
+     col = "skyblue",
+     border = "white"
+)
+
+# Create a data frame for ggplot
+uni_df <- data.frame(
+  x = Unipark$X,
+  y = Unipark$Y,
+  z = Unipark$Z
+)
+
+# Advanced histogram using ggplot2
+ggplot(data = uni_df, aes(x = z)) +
+  geom_histogram(fill = "steelblue", 
+                 color = "white", 
+                 bins = 50) +
+  labs(
+    title = "Distribution of Z Values",
+    x = "Elevation (m)",
+    y = "Count"
+  ) +
+  theme_minimal()
+
+range(Unipark$Z)
+```
+
+**Question 4**: What is the range of Z values in the dataset? (Check with `range(Unipark$Z)`)
+The range of Z values in this dataset is -1.37 to 92.88. 
+
+**Question 5**: Can we directly use these Z values to determine vegetation height? Why or why not?
+No we cannot because the Z values represent elevation above sea level which may be referring to the ground and not necessarily the vegetation height.  
+
+---
+
+# Exercise 2: Visualizing and Filtering Point Clouds
+
+## 3D Visualization
+
+The `plot()` function creates interactive 3D visualizations of point clouds.
+
+```{r visualize_basic}
+# Basic 3D plot
+
+plot(Unipark)
+```
+
+**Tip**: Use your mouse to rotate, zoom, and pan the 3D view!
+
+*Alternative plot of a point cloud transect with ggplot:*
+
+```{r visualize_basic_transect}
+# Create a LiDAR transect
+p1 <- c(574500, 6225500) # define starting point of transect
+p2 <- c(574700, 6225500) # define ending point of transect
+las_tr <- clip_transect(Unipark, p1, p2, width = 20, xz = TRUE)
+
+# plot transect with ggplot
+ggplot(payload(las_tr), aes(X,Z, color = Z)) + 
+  geom_point(size = 0.1) + 
+  coord_equal() + 
+  theme_minimal() +
+  scale_color_viridis_c()
+```
+
+
+## Color by RGB Values
+
+Many LiDAR datasets include RGB color information captured during flight.
+
+```{r visualize_rgb}
+# Colorize by RGB values
+plot(Unipark, color = "RGB")
+```
+
+## Color by Classification
+
+LiDAR points are classified according to ASPRS (American Society for Photogrammetry & Remote Sensing) standards.
+
+### ASPRS Classification Codes
+
+| Code | Class | Description |
+|------|-------|-------------|
+| 1 | Unclassified | Never classified |
+| 2 | Ground | Bare earth and terrain |
+| 3 | Low Vegetation | < 0.5 m height |
+| 4 | Medium Vegetation | 0.5 - 2 m height |
+| 5 | High Vegetation | > 2 m height |
+| 6 | Building | Structures |
+| 7 | Low Point (Noise) | Outliers |
+| 9 | Water | Water surfaces |
+| 18 | High Noise | Aerial noise |
+
+**Reference**: [ASPRS LAS 1.4 Specification](https://www.asprs.org/wp-content/uploads/2010/12/LAS_1-4_R6.pdf)
+
+```{r visualize_classification}
+# Colorize by classification
+plot(Unipark,
+     color = "Classification",
+     pal = c("yellow", "lightgreen", "green", 
+                     "darkgreen", "grey", "darkgrey",
+                     "blue", "lightblue", "white")
+)
+
+
+```
+
+**Question 6**: Which colors represent vegetation vs. buildings in the plot?
+Vegetation is represented by the dark and light green while buildings are represented by yellow and grey.
+
+## Exploring Classification Values
+
+```{r explore_classification}
+# Find unique classification values
+unique(Unipark$Classification)
+
+# Count points per class
+table(Unipark$Classification)
+```
+
+## Filtering by Classification
+
+The `filter_poi()` function (Points Of Interest) filters point clouds based on conditions.
+
+```{r filter_classification}
+# Filter ground points (Class 2)
+ground_points <- filter_poi(Unipark, Classification == 2)
+plot(ground_points, color = "Z")
+nrow(ground_points)
+
+# Filter low vegetation (Class 3)
+low_veg <- filter_poi(Unipark, Classification  == 3)
+plot(low_veg, color = "Z")
+nrow(low_veg)
+
+# Filter medium vegetation (Class 4)
+med_veg <- filter_poi(Unipark, Classification == 4)
+plot(med_veg, color = "Z")
+nrow(med_veg)
+
+# Filter high vegetation (Class 5)
+high_veg <- filter_poi(Unipark, Classification == 5)
+plot(high_veg, color = "Z")
+nrow(high_veg)
+
+# Filter buildings (Class 6)
+buildings <- filter_poi(Unipark, Classification == 6)
+plot(buildings, color = "RGB")
+nrow(buildings)
+
+# Filter water (Class 9)
+water <- filter_poi(Unipark, Classification == 9)
+plot(water, color = "Z")
+nrow(water)
+
+nrow(ground_points)
+```
+
+**Question 7**: How many points are classified as ground? (Use `nrow(ground_points)`)
+There are 1037484 points classified as ground. 
+
+**Question 8**: Which classification contains the most points?
+The ground points calssification has the most points.
+---
+
+# Exercise 3: Height Normalization and DTM/CHM Creation
+
+## Why Normalize Heights?
+
+Raw Z values represent elevation above sea level, not height above ground. To measure vegetation height, we need to normalize the point cloud by subtracting the ground elevation.
+
+**Vegetation Height = Z value - Ground Elevation**
+
+## Creating a Digital Terrain Model (DTM)
+
+A DTM represents the bare earth surface. We'll use a **Triangulated Irregular Network (TIN)** algorithm.
+
+```{r create_dtm}
+# Generate DTM using TIN algorithm
+dtm <- rasterize_terrain(Unipark, 
+            algorithm = tin(),
+            res = 1)  # 1-meter resolution
+
+# Plot the DTM
+plot(dtm,
+     main = "Digital Terrain Model (DTM)",
+     col = terrain.colors(50)
+)
+```
+
+**Question 9**: What does the DTM represent?
+The DTM represents the bare earth surface without any vegetation. 
+
+## Normalizing Point Cloud Heights
+
+The `normalize_height()` function subtracts ground elevation from each point's Z value.
+
+```{r normalize}
+# Normalize heights using the DTM
+norm_height <- normalize_height(Unipark, dtm)
+range(norm_height$Z)
+
+# Compare original vs. normalized heights
+hist(Unipark$Z, 
+     main = "Original Z Values",
+     xlab = "Elevation (m)",
+     col = "coral"
+)
+
+range(Unipark$Z)
+
+hist(norm_height$Z,
+     main = "Normalized Heights",
+     xlab = "Height above ground (m)",
+     col = "forestgreen"
+)
+```
+
+**Question 10**: What is the range of normalized heights? How does this compare to the original Z values?
+The range of the normalized heights was -41.41 m to 48.59 m compared to the orignial Z values which were -1.37 m to 92.88 m 
+## Filtering Vegetation Points
+
+Now let's extract only vegetation points (classes 3, 4, 5) with meaningful heights.
+
+```{r filter_vegetation}
+# Filter vegetation: classes 3, 4, 5, and height > 0.5m
+vegetation <- filter_poi(
+  norm_height,
+  Classification %in% c(3, 4, 5) & Z >= 0.5
+)
+
+# Visualize vegetation only
+plot(vegetation, color = "Z")
+
+# Check how many vegetation points remain
+nrow(vegetation)
+```
+
+**Question 11**: How many vegetation points remain after filtering?
+After filtering, 627587 vegetation points remain. 
+
+## Creating a Canopy Height Model (CHM)
+
+A CHM represents the height of the vegetation canopy above ground.
+
+```{r create_chm}
+# Calculate CHM using 95th percentile of heights in each pixel
+canopy_height <- grid_metrics(
+  vegetation,
+  func = quantile(Z, probs = 0.95),  # 95th percentile
+  res = 1  # 1-meter resolution
+)
+
+# Plot the CHM
+plot(canopy_height,
+     main = "Canopy Height Model (CHM)",
+     col = colorRampPalette(c("yellow", "green", "darkgreen"))(50)
+)
+```
+
+**Question 12**: Why use the 95th percentile instead of the maximum height?
+Using maximum height may result in inflated values therefore using the 95th percentile as the reference instead is a better metric. 
+
+## Finding the Tallest Trees
+
+Let's identify areas with trees taller than 20 meters.
+
+```{r find_tall_trees}
+# Create a mask for trees > 20m
+tall_tree_mask <- canopy_height
+tall_tree_mask[tall_tree_mask < 20] <- NA
+
+# Apply mask to CHM
+tall_trees <- mask(canopy_height, tall_tree_mask)
+
+# Plot only tall trees
+plot(tall_trees,
+     main = "Trees Taller than 20 meters",
+     col = colorRampPalette(c("orange", "red", "darkred"))(50)
+)
+```
+
+**Question 13**: Where are the tallest trees located in the park? (Describe geographically: north/south/east/west)
+The tallest trees in the park are located to the south. 
+---
+
+# Exercise 4: Extracting Vegetation Metrics
+
+## Height Metrics
+
+Vegetation structure can be characterized using various height percentiles and summary statistics.
+
+### Mean Height
+
+```{r mean_height}
+# Calculate mean height in 1m grid cells
+h_mean <- grid_metrics(
+  vegetation,
+  func = mean(Z),
+  res = 1
+)
+
+plot(h_mean,
+     main = "Mean Vegetation Height",
+     col = terrain.colors(50)
+)
+```
+
+### Height Percentiles
+
+Percentiles describe the distribution of heights in each grid cell.
+
+```{r height_percentiles}
+# 25th percentile (1st quartile)
+h_25p <- grid_metrics(
+  vegetation,
+  func = quantile(Z, probs = 0.25),
+  res = 1
+)
+
+plot(h_25p, main = "25th Percentile Height")
+
+# 50th percentile (median)
+h_50p <- grid_metrics(
+  vegetation,
+  func = quantile(Z, probs = 0.5),
+  res = 1
+)
+
+plot(h_50p, main = "Median Height")
+
+# 75th percentile (3rd quartile)
+h_75p <- grid_metrics(
+  vegetation,
+  func = quantile(Z, probs = 0.75),
+  res = 1
+)
+
+plot(h_75p, main = "75th Percentile Height")
+
+# 95th percentile (used for CHM)
+h_95p <- grid_metrics(
+  vegetation,
+  func = quantile(Z, probs = 0.95),
+  res = 1
+)
+
+plot(h_95p, main = "95th Percentile Height")
+```
+
+**Question 14**: What does the 25th percentile height tell us about vegetation structure?
+The 25th percentile height tells us about the lower canopy in the trees. 
+
+**Question 15**: Which percentile (25th, 50th, 75th, or 95th) best represents the dominant canopy height?
+The 95th percentile represents the dominant canopy height.  
+---
+
+# Exercise 5: Vegetation Cover and Density Metrics
+
+## Pulse Penetration Ratio
+
+The pulse penetration ratio measures how many laser pulses reached the ground, indicating canopy openness.
+
+**Formula**: Pulse Penetration Ratio = (Ground Points) / (Total Points)
+
+- **High ratio** (> 0.5): Open canopy, sparse vegetation
+- **Low ratio** (< 0.2): Dense canopy, little ground visibility
+
+```{r pulse_penetration}
+# Define function to calculate ratio
+calc_ratio <- function(z_ground, z_total) {
+  ratio <- z_ground / z_total
+  return(ratio)
+}
+
+# Calculate at 1m resolution
+pulse_pen_1m <- grid_metrics(
+  norm_height,
+  func = calc_ratio(
+    length(Z[Classification == 2]),  # Ground points
+    length(Z)            # Total points
+  ),
+  res = 1
+)
+
+plot(pulse_pen_1m,
+     main = "Pulse Penetration Ratio (1m)",
+     col = colorRampPalette(c("darkgreen", "yellow"))(50)
+)
+```
+
+**Question 16**: What do high vs. low pulse penetration values indicate?
+High pulse penetration values indicate the ground and low pulse penetetration values represents trees and buildings. 
+
+## Vegetation Stratification
+
+Count points in different height layers to understand vertical structure.
+
+```{r stratification}
+# 0-1 meter layer (understory)
+layer_0_1m <- grid_metrics(
+  norm_height,
+  func = sum(Z >= 0 & Z <= 1),
+  res = 1
+)
+
+plot(layer_0_1m, main = "Point Density: 0-1m")
+
+nrow(layer_0_1m)
+
+# 1-5 meter layer (shrub layer)
+layer_1_5m <- grid_metrics(
+  norm_height,
+  func = sum(Z >= 1 & Z <= 5),
+  res = 1
+)
+
+plot(layer_1_5m, main = "Point Density: 1-5m")
+nrow(layer_1_5m)
+
+# 5-10 meter layer (sub-canopy)
+layer_5_10m <- grid_metrics(
+  norm_height,
+  func = sum(Z >= 5 & Z <= 10),
+  res = 1
+)
+
+plot(layer_5_10m, main = "Point Density: 5-10m")
+nrow(layer_5_10m)
+
+# 10-50 meter layer (canopy)
+layer_10_50m <- grid_metrics(
+  norm_height,
+  func = sum(Z >= 10 & Z <= 50),
+  res = 1
+)
+
+plot(layer_10_50m, main = "Point Density: 10-50m")
+nrow(layer_10_50m)
+```
+
+**Question 17**: Which height layer has the most points? What does this tell you about the vegetation structure?
+The point density 0-1 m has the most points. This means that the canopy is not very dense and most of the vegetation is close to the ground. 
+---
+
+# Exercise 6: Multi-Scale Analysis
+
+## Effect of Spatial Resolution
+
+Calculating metrics at different resolutions reveals patterns at different spatial scales.
+
+```{r multiscale}
+# Pulse penetration at 1m resolution (already calculated)
+plot(pulse_pen_1m, main = "Pulse Penetration: 1m Resolution")
+
+# Pulse penetration at 5m resolution
+pulse_pen_5m <- grid_metrics(
+  norm_height,
+  func = calc_ratio(
+    length(Z[Classification == 2]),
+    length(Z)
+  ),
+  res = 5 # 5-meter resolution
+)
+
+plot(pulse_pen_5m, main = "Pulse Penetration: 5m Resolution")
+
+# Pulse penetration at 10m resolution
+pulse_pen_10m <- grid_metrics(
+  norm_height,
+  func = calc_ratio(
+    length(Z[Classification == 2]),
+    length(Z)
+  ),
+  res = 10  # 10-meter resolution
+)
+
+plot(pulse_pen_10m, main = "Pulse Penetration: 10m Resolution")
+```
+
+**Question 18**: How does the pattern change as you increase the resolution from 1m to 10m?
+The pattern gets blurrier as the pixels get larger and is more defined at 1m resolution. 
+
+**Question 19**: Which resolution is most appropriate for:
+- Detailed tree-level analysis?
+- Landscape-level patterns?
+1m resolution is best for tree-level analysis while 10 m resolution is more appropriate for landscape level patterns. 
+
+---
+
+# Advanced Topics (Optional)
+
+## Creating Custom Metrics Functions
+
+You can calculate multiple metrics simultaneously using custom functions.
+
+```{r custom_metrics1}
+# Define a function to calculate multiple metrics
+my_metrics <- function(z) {
+  list(
+    mean_height = mean(z),
+    max_height = max(z),
+    sd_height = sd(z),
+    cv_height = sd(z) / mean(z) * 100,  # Coefficient of variation
+    n_points = length(z)
+  )
+}
+
+# Calculate all metrics at once
+all_metrics <- grid_metrics(
+  vegetation,
+  func = ~my_metrics(Z),
+  res = 5
+)
+
+# Plot each metric
+plot(all_metrics, "mean_height", main = "Mean Height (5m)")
+plot(all_metrics, "max_height", main = "Max Height (5m)")
+plot(all_metrics, "sd_height", main = "Height Std Dev (5m)")
+plot(all_metrics, "cv_height", main = "Height CV (5m)")
+```
+
+
+```{r custom_metrics}
+# Now do this with ggplot2
+
+# Convert your raster to a data frame with x/y spatial coordinates
+metrics_df <- raster::as.data.frame(all_metrics, xy = TRUE)
+
+# Plot with ggplot
+ggplot(data = metrics_df, aes(x = x, y = y)) +
+  geom_raster(aes(fill = mean_height)) +
+  scale_fill_viridis_c() +     # Professional, continuous color scale
+  coord_sf(expand = FALSE) +   # This eliminates the extra window boundary
+  labs(
+    title = "Mean Height of Vegetation in Park", 
+    x = "Latitude", 
+    y = "Longitude", 
+    fill = "Mean Vegetation Height (m)"
+  ) +
+  theme_minimal()
+
+
+```
+
