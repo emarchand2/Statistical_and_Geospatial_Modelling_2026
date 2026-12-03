@@ -1,0 +1,618 @@
+---
+title: "Exploring Global Tree Diversity: The Gentry Forest Transects"
+subtitle: "Statistical & Geospatial Modelling · Practical (EDA → Basic Statistical Analyses)"
+author: "Evelyn Marchand"
+date: today
+lang: en-GB
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: false
+    code-tools: true
+    code-copy: true
+    #theme: flatly
+    embed-resources: true
+    smooth-scroll: true
+execute:
+  warning: false
+  message: false
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| label: setup
+#| echo: false
+library(tidyverse)
+setwd("./Data")
+#~ when you want to look at your computer 
+load("gentry197.RData")
+gentry_summary <-  read.table("gentry_coord.txt")
+```
+
+# How this practical works
+
+*Objective*: take a real, messy, multi-site dataset all the way from "a file on disk" to a fitted model — loading it, checking it, summarising it, visualising it, testing assumptions, comparing groups, and modelling relationships.
+
+This is a longer session than usual, run on **19 tasks**, in the same rhythm as before:
+
+1.  **The task is presented** (a couple of minutes to explain what's being asked).
+2.  **You attempt it on your own** (or in pairs), for **up to 10 minutes**.
+3.  **We solve it together, live**, building up one running analysis.
+
+Every solution sits inside a collapsed **"Live-coding solution"** box — don't open it until you've had a go. Almost everything below reuses objects built in earlier tasks, the way a real analysis script accumulates — so if you fall behind, copy across whatever object you're missing from the nearest solution box and carry on from there.
+
+::: {.callout-note title="Before you start"}
+You'll need the `tidyverse` (for `dplyr`, `purrr`, and `ggplot2`) and `patchwork` (for arranging multiple plots) — nothing else. Every statistical test used today (`shapiro.test()`, `t.test()`, `wilcox.test()`, `aov()`, `kruskal.test()`, `cor()`, `lm()`) is base `R`.
+
+```{r}
+#| label: student-setup
+#| eval: false
+#install.packages(c("tidyverse", "patchwork"))
+library(tidyverse)
+library(patchwork)
+```
+
+Save **`gentry197.RData`** and **`gentry_coord.txt`** somewhere on your computer before we start — Task 1 is about finding them.
+:::
+
+## About the data
+
+**`gentry197`** is a list of forest inventories from **197 localities distributed across the globe** (from 40.7°S to 60.6°N, and from 127.8°W to 166.8°E) — part of Alwyn Gentry's well-known transect network, one of the first datasets to allow a systematic, comparable look at how woody-plant diversity varies worldwide. At each locality, **10 transects** of **0.01 ha each (2 m × 50 m)** were sampled, and every woody individual — including lianas (woody vines) — with a **DBH (diameter at breast height) greater than 2.5 cm** was identified and counted.
+
+Concretely, each of the 197 list elements is a data frame: **10 rows** (one per transect) **× a variable number of columns** (one per species recorded *at that locality*), with counts of individuals as the values. Because the column set is locality-specific, no two localities' data frames have the same shape — something worth keeping in mind from Task 2 onwards.
+
+**`gentry_coord.txt`** is a companion table giving each locality's latitude, longitude, elevation (m), and mean annual precipitation (mm) — what we'll use later to ask *why* diversity varies the way it does.
+
+::: {.callout-note title="\"Diversity\" in this practical"}
+There are many diversity indices (Shannon, Simpson...) that weight species by their relative abundance. Throughout this practical, "diversity" means the simplest one — **species richness**: the number of species recorded, regardless of how many individuals of each. Keep this in mind if you've seen other diversity metrics elsewhere — we're deliberately using the most basic one today.
+:::
+
+## Session schedule
+
+| \# | Task | Skill | Attempt | Live-code | Total |
+|:--:|---|:--:|:--:|:--:|:--:|
+|  | *Welcome & data description* |  |  |  | 6 min |
+| 1 | Finding your files: the working directory | Loading data | 6 min | 2 min | 8 min |
+| 2 | Checking the data after loading | Structure | 5 min | 2 min | 7 min |
+| 3 | Mean diversity per transect: base `R` | Base `R` | 7 min | 3 min | 10 min |
+| 4 | Mean diversity per transect: `tidyverse` | `purrr` | 6 min | 3 min | 9 min |
+| 5 | Are there issues with this dataset? | EDA | 6 min | 3 min | 9 min |
+| 6 | A first look: diversity by locality | Plot | 5 min | 2 min | 7 min |
+| 7 | Loading and merging the coordinates | Loading data | 6 min | 3 min | 9 min |
+| 8 | Richness vs. elevation, precipitation, latitude | Plot | 6 min | 3 min | 9 min |
+| 9 | Extracting the Americas | Logical tests | 4 min | 2 min | 6 min |
+| 10 | Diversity variation across Americas plots | Plot | 5 min | 2 min | 7 min |
+| 11 | The Americas vs. the rest of the world | Plot | 6 min | 3 min | 9 min |
+| 12 | Reordering the boxplot, low to high | Factors | 6 min | 3 min | 9 min |
+| 13 | A `tidyverse` summary table | `dplyr` | 6 min | 3 min | 9 min |
+| 14 | Is diversity normally distributed? | Normality | 6 min | 3 min | 9 min |
+| 15 | Is precipitation normally distributed? | Normality | 7 min | 3 min | 10 min |
+| 16 | Americas vs. Asia: parametric & non-parametric | Group tests | 7 min | 3 min | 10 min |
+| 17 | Four regions: ANOVA & Kruskal–Wallis | Group tests | 7 min | 3 min | 10 min |
+| 18 | Correlating richness with climate & elevation | Correlation | 5 min | 3 min | 8 min |
+| 19 | A linear model of richness | Linear model | 6 min | 3 min | 9 min |
+|  | *Wrap-up & questions* |  |  |  | 6 min |
+| **Total** |  |  |  |  | **≈ 180 min (3 h)** |
+
+: {tbl-colwidths="[4,38,14,10,10,10,14]"}
+
+# Part A — Loading and Understanding the Data
+
+*Objective*: locate a data file on your own machine, load an `.RData` file, and check that a list-of-data-frames object loaded the way you expect.
+
+## Task 1 — Finding your files: the working directory
+
+::: {.callout-important title="📝 Task 1 — 6 min"}
+Try running `load("gentry197.RData")` right now, without changing anything first. For most of you, this will fail.
+
+a.  Find out **where R is currently looking** for files.
+b.  Find out **what's actually inside** that folder.
+c.  Point R at the **correct** folder — the one where you saved `gentry197.RData`.
+d.  Load the file, and confirm the object `gentry197` now exists in your environment.
+:::
+
+```{r}
+#| label: t1-sol-diagnose
+#| eval: false
+
+load("gentry197.RData")
+
+# a) where is R currently looking?
+#R is currently looking in the project cloud:"/cloud/project/Data"  
+getwd()
+# b) what's actually there?
+#I was in the data file therefore my data loaded 
+list.files()
+# c) point R at the right folder (edit this path to match your own machine!)
+setwd("/cloud/project/Data")
+
+# d) once the working directory is right (or the files sit next to this .qmd), loading is trivial
+load("gentry197.RData")
+exists("gentry197.RData")
+```
+
+## Task 2 — Checking the data after loading
+
+::: {.callout-important title="📝 Task 2 — 5 min"}
+`gentry197` is not a data frame — it's a **list**. The usual `str()`/`summary()` habits from a flat `.csv` need adapting.
+
+a.  Confirm its `class()` and `length()`. What does the length correspond to?
+b.  Look at the `names()` of the list — what are they?
+c.  Use `str()` on **just the first element** (not the whole list — try it and see why).
+d.  Check that every locality really does have **10 rows** (transects), and look at how much the **number of columns** (species) varies from locality to locality.
+:::
+
+```{r}
+#| label: t2-sol
+# a) class and length
+class(gentry197)
+length(gentry197)
+#The length corresponds to the number of observations in the dataset
+
+# b) names
+names(gentry197)
+#the names are the location
+# c) structure of one element only
+str(gentry197[[1]])
+#Need [[]] to capture what is contained in a particular spot 
+
+# d) rows (transects) per locality, and columns (species) per locality
+transects <- sapply(gentry197, nrow)
+transects
+all(transects == 10)
+
+species <- sapply(gentry197, ncol)
+species
+range(species)
+summary(species)
+#Species vary from 5 to 276 species from locality 
+```
+
+# Part B — Summarising Diversity per Locality
+
+*Objective*: compute a per-transect diversity metric, summarise it to one value per locality using both base `R` and `tidyverse` approaches, and confirm they agree.
+
+## Task 3 — Mean diversity per transect: base `R`
+
+::: {.callout-important title="📝 Task 3 — 7 min"}
+Species richness for one transect is simply *how many species were present* — i.e. how many columns have a count greater than zero, **in that row**.
+
+a.  Using just the first locality (`gentry197[[1]]`), compute the richness of **each of its 10 transects** in one line (hint: `apply()`, and a logical comparison).
+b.  Now compute the **mean** richness for that one locality.
+c.  Generalise (a)–(b) across **all 197 localities at once** using `sapply()`, producing one named numeric vector, `mean_richness_base`.
+:::
+
+```{r}
+#| label: t3-sol
+# a) richness per transect, one locality
+apply(gentry197 [[1]] > 0, 1, FUN = sum) #looking at which localities have a richness greater than 1 
+
+# b) mean richness, that one locality
+mean(apply(gentry197 [[1]] > 0, 1, FUN = sum))
+
+# c) the same thing, across all 197 localities
+mean_richness_base <- sapply(gentry197,
+                             function(x){ mean(apply(x>0,1,sum))})
+         
+#x is a table, see what is greater than zero, sum it then make it the mean
+head(mean_richness_base)
+range(mean_richness_base)
+```
+
+## Task 4 — Mean diversity per transect: `tidyverse`
+
+::: {.callout-important title="📝 Task 4 — 6 min"}
+The `tidyverse`'s answer to "apply a function to every element of a list" is the `purrr` package's `map_*()` family — `map_dbl()` specifically, when you want a numeric vector back.
+
+a.  Rewrite Task 3(c) using `map_dbl()` instead of `sapply()`, calling the result `mean_richness_tv`.
+b.  Confirm it's identical to `mean_richness_base`.
+c.  Do the same for the **standard deviation** of richness per locality (you'll need it shortly), and assemble both into a tibble called `richness_summary`, with columns `locality`, `mean_richness`, and `sd_richness`.
+:::
+
+```{r}
+#| label: t4-sol
+# a) map_dbl version
+mean_richness_tv <- map_dbl(gentry197, ~mean(rowSums(.x>0)))
+mean_richness_tv
+# b) same answer as base R?
+identical(round(mean_richness_base,10), round(mean_richness_tv, 10))
+# c) sd per locality, and a tidy summary table
+sd_richness_tv <- map_dbl(gentry197, ~sd(rowSums(.x>0)))
+
+richness_summary <- tibble(
+  locality = names(gentry197), 
+  mean_richness = mean_richness_tv, 
+  sd_richness = sd_richness_tv
+)
+richness_summary
+
+```
+
+## Task 5 — Are there issues with this dataset?
+
+::: {.callout-important title="📝 Task 5 — 6 min"}
+Two specific things to check:
+
+a.  Are there any transects with **zero** species recorded? (Check the actual minimum richness across every transect, not just within one locality.)
+b.  Some localities show far more **variability** between their 10 transects than others. Using `richness_summary$sd_richness`, find the 5 most variable and the 5 least variable localities. Can you think of a reason why?
+:::
+
+```{r}
+#| label: t5-sol-zero
+# a) minimum richness across every single transect, in every locality
+minimum_richness <- sapply(gentry197, 
+                           function(x){apply(x ==0,  1,  length)})
+minimum_richness
+
+#Solution 
+all_transect_richness <- unlist(lapply(gentry197, function(x) apply(x>0, 1, sum)))
+all_transect_richness
+min(all_transect_richness)
+sum(all_transect_richness)
+sort(all_transect_richness)
+# b) most and least variable localities
+richness_summary |> arrange(desc(sd_richness)) |> head(5)
+  richness_summary|> arrange (sd_richness) |> head(5)
+```
+
+## Task 6 — A first look: diversity by locality
+
+::: {.callout-important title="📝 Task 6 — 5 min"}
+a.  Build one long-format table, `transect_richness_long`, with one row **per transect** (1,970 rows total: 197 localities × 10 transects), columns `locality` and `richness`.
+b.  Make a boxplot of `richness` by `locality`, across **all 197 localities**.
+c.  Is it legible? What would make it more useful?
+:::
+
+```{r}
+#| label: t6-sol
+# a) long-format transect-level richness
+Sp_rich <- unlist(lapply(gentry197, function(x) rowSums(x >0)))
+locality <- rep(names(gentry197), each = 10) #Vector that give the names of this transect 
+transect_richness_long <- data.frame(richness= Sp_rich, 
+                                     locality = locality)
+head(transect_richness_long)
+
+
+  
+# b) boxplot, all localities
+ggplot(transect_richness_long, aes(x =locality, y= richness)) +
+  geom_boxplot()+
+  theme(axis.text.x =element_blank(), axis.ticks.x =element_blank())+
+  labs(x ="Locality (n=197)", y = "Species richness per transect")
+# c) Is it legible? how to make it useful?
+#add labels and axis text 
+```
+
+# Part C — Bringing in Climate Data
+
+*Objective*: load a second, plain-text file, join it to the richness summary, and look for bivariate relationships between diversity and climate/elevation.
+
+## Task 7 — Loading and merging the coordinates
+
+::: {.callout-important title="📝 Task 7 — 6 min"}
+`gentry_coord.txt` is **tab-separated**, not comma-separated, with locality names in the first column.
+
+a.  Load it (hint: `read.table()`, with the right `sep` and `header` arguments, and `row.names = 1` to use that first column as row names rather than a data column).
+b.  Check its structure and check for missing values — is there anything you should be aware of before using these columns later?
+c.  Join it to `richness_summary` from Task 4, by locality, to create one combined table, `gentry_summary`.
+:::
+
+
+```{r}
+#| label: t7-sol-load
+# a) tab-separated, first column as row names
+gentry_coord <- read.table("/cloud/project/Data/gentry_coord.txt", header = TRUE, sep = "\t", row.names = 1)
+
+# b) structure and missingness
+str(gentry_coord)
+colSums(is.na(gentry_coord))
+
+
+# c) join by locality
+
+gentry_summary <- richness_summary |>
+  left_join(gentry_coord|> rownames_to_column("locality"), by = "locality")
+gentry_summary
+```
+
+## Task 8 — Richness vs. elevation, precipitation, and latitude
+
+::: {.callout-important title="📝 Task 8 — 6 min"}
+Using `gentry_summary`, make three scatterplots: mean richness against elevation, against precipitation, and against latitude. Arrange them side by side (hint: `patchwork`).
+
+What pattern, if any, do you see in each?
+:::
+
+```{r}
+#| label: t8-sol
+#| fig-width: 12
+#| fig-height: 4
+library(patchwork)
+
+# a) scatterplots: mean richness against elevation.
+p_elev <- ggplot(gentry_summary, aes(x =Elev, y =mean_richness))+
+  geom_point() + labs(x= "Elevation (m)", y ="Mean richness/transect")
+p_precip <- ggplot(gentry_summary, aes(x = Precip, y = mean_richness))+
+  geom_point() + labs(x= "Precipitation (mm)", y ="Mean richness/transect")
+p_lat <- ggplot(gentry_summary, aes(x =Lat, y =mean_richness))+
+  geom_point() + labs(x= "Latitide", y ="Mean richness/transect")
+
+p_elev|p_precip|p_lat
+# b) scatterplots: mean richness against precipitation
+
+# c) scatterplots: mean richness against latitude.
+
+# d) merge them
+
+
+
+```
+
+# Part D — Focusing on a Region
+
+*Objective*: use a logical test to extract a geographic subset, and see whether the patterns found for the whole world hold up within one region.
+
+## Task 9 — Extracting the Americas
+
+::: {.callout-important title="📝 Task 9 — 4 min"}
+There's no ready-made "continent" column in this data — build one yourself from coordinates.
+
+a.  Looking at the range of `Long` in `gentry_summary`, work out a longitude cutoff that separates American localities (which, on this dataset, are all in the Western Hemisphere) from everywhere else.
+b.  Use a logical test to create a new column, `region`, that's `"Americas"` where that condition holds and `"Other"` everywhere else.
+c.  Extract just the Americas rows into a new object, `americas`, and report how many localities that is.
+:::
+
+```{r}
+#| label: t9-sol
+# a) check the spread of longitude first
+plot(gentry_summary$Long, gentry_summary$Lat)
+# b) a logical test -> region column
+ 
+gentry_summary <- gentry_summary %>%
+  mutate(region = ifelse(gentry_summary$Long < -20,"Americas","Other"))
+
+
+# c) extract the Americas subset
+Gentry_coor_America <- filter(gentry_summary, region == "Americas")
+
+plot(Gentry_coor_America$Long, Gentry_coor_America$Lat)
+
+```
+
+## Task 10 — Diversity variation across Americas plots
+
+::: {.callout-important title="📝 Task 10 — 5 min"}
+Using `transect_richness_long` (Task 6) filtered down to just the localities in `americas`:
+
+a.  Make the same style of boxplot as Task 6, restricted to the Americas.
+b.  Does the spread look any different from the full, global boxplot?
+:::
+
+```{r}
+#| label: t10-sol
+# a) Americas-only long-format richness, then boxplot
+
+transect_americas <- transect_richness_long[transect_richness_long$locality %in% Gentry_coor_America$locality,]
+
+
+
+ggplot(transect_americas, aes(x =locality, y= richness)) +
+  geom_boxplot()+
+  theme(axis.text.x =element_blank(), axis.ticks.x =element_blank())+
+  labs(x ="Locality (n=197)", y = "Species richness per transect")
+
+# b) How does the spread look?
+#The spread looks more spacious 
+```
+
+
+## Task 11 — The Americas vs. the rest of the world
+
+::: {.callout-important title="📝 Task 11 — 6 min"}
+Redo the three Task 8 scatterplots (richness vs. elevation, precipitation, latitude), this time colouring points by whether they're in the Americas or not, with a separate trend line (`geom_smooth(method = "lm")`) fitted for each group.
+
+Does the Americas follow the same pattern as the rest of the world for each variable, or does it diverge?
+:::
+
+```{r}
+#| label: t11-sol
+#| fig-width: 13
+#| fig-height: 4.2
+
+```
+
+
+## Task 12 — Reordering the boxplot, low to high
+
+::: {.callout-important title="📝 Task 12 — 6 min"}
+Redraw the Task 10 boxplot (Americas only), but this time order the x-axis by each locality's **mean** richness, lowest to highest, instead of alphabetically.
+:::
+
+```{r}
+#| label: t12-sol
+
+# a) boxplot order by each locality's **mean** richness.
+
+```
+
+## Task 13 — A `tidyverse` summary table
+
+::: {.callout-important title="📝 Task 13 — 6 min"}
+Using `americas_long` and `dplyr`, build a summary table with one row per locality and three columns: `mean`, `median`, and `var` of transect-level richness.
+:::
+
+```{r}
+#| label: t13-sol
+# 
+
+```
+
+# Part E — Testing for Normality
+
+*Objective*: test and visualise normality, and choose a transformation when it's violated — treating each locality's own mean richness (not each raw transect) as the unit of analysis, to avoid pseudoreplication.
+
+::: {.callout-note title="Why locality means, not all 1,970 transects?"}
+From here on, every test uses one row per **locality** (`gentry_summary`, n = 197) rather than one row per transect (n = 1,970). The 10 transects within a locality aren't independent of each other — they share soil, climate, and history — so treating all 1,970 as independent replicates would be exactly the pseudoreplication problem from the statistical-analyses session. Summarising to the locality level first, as we've been doing since Task 3, is the simplest correct fix.
+:::
+
+## Task 14 — Is diversity normally distributed?
+
+::: {.callout-important title="📝 Task 14 — 6 min"}
+Using `gentry_summary$mean_richness` (n = 197):
+
+a.  Plot a histogram and a Q-Q plot, side by side.
+b.  Run a Shapiro–Wilk test. Remember: with this particular test, you're hoping *not* to find a significant result.
+c.  Is diversity normally distributed?
+:::
+
+```{r}
+#| label: t14-sol
+#| fig-width: 9
+#| fig-height: 4.5
+
+# a1)  Plot a histogram.
+
+# a2)  Plot a Q-Q plot
+
+# a3)  Plot a a1 and a2 side by side.
+
+# b).  Run a Shapiro–Wilk test. 
+
+# c).  Is diversity normally distributed?
+
+
+```
+## Task 15 — Is precipitation normally distributed?
+
+::: {.callout-important title="📝 Task 15 — 7 min"}
+Repeat Task 14 for `gentry_summary$Precip`.
+
+a.  Histogram, Q-Q plot, Shapiro–Wilk.
+b.  If it isn't normal, propose and apply a transformation, then re-check all three.
+:::
+
+```{r}
+#| label: t15-sol
+#| fig-width: 9
+#| fig-height: 4.5
+
+# a1)  Plot a histogram.
+
+# a2)  Plot a Q-Q plot
+
+# a3)  Plot a a1 and a2 side by side.
+
+# b).  Run a Shapiro–Wilk test. 
+
+# c).  Is precipitation normally distributed?
+
+
+```
+
+# Part F — Comparing Groups
+
+*Objective*: compare richness between two, then several, geographic groups — running the parametric and non-parametric version of each test, and connecting both back to the linear model.
+
+## Task 16 — Americas vs. Asia: parametric and non-parametric
+
+::: {.callout-important title="📝 Task 16 — 7 min"}
+So far `region` only distinguishes "Americas" vs. "Other" — refine it into four proper regions: `"Americas"`, `"Africa"`, `"Europe"`, `"Asia"` (hint: nested logical tests on `Long` and `Lat` — Europe and Africa share similar longitudes but very different latitudes).
+
+a.  Subset `gentry_summary` to just the Americas and Asia, and compare their mean richness with a **t-test**.
+b.  Repeat with a **Mann–Whitney U test** (`wilcox.test()`).
+c.  Do the two tests agree?
+d.  Refit the comparison as a **linear model** (`lm(mean_richness ~ region, ...)`) and confirm it matches the t-test exactly.
+:::
+
+```{r}
+#| label: t16-sol-region
+
+# a) t-test
+
+# b) Mann-Whitney U
+
+# c)  Do the two tests agree?
+
+# d) as a linear model
+
+```
+
+## Task 17 — Four regions: ANOVA and Kruskal–Wallis
+
+::: {.callout-important title="📝 Task 17 — 7 min"}
+Using the full four-region classification from Task 16:
+
+a.  Compare mean richness across all four regions with a **one-way ANOVA** (`aov()`, or `lm()`).
+b.  Repeat with a **Kruskal–Wallis test**.
+c.  Do the two agree? What do the group means suggest is driving any difference?
+:::
+
+```{r}
+#| label: t17-sol-aov
+# a) ANOVA
+
+# b) Kruskal-Wallis
+
+# c)  Do the two agree? 
+
+```
+
+# Part G — Relationships
+
+*Objective*: quantify the elevation/latitude/precipitation-richness relationships properly, first as correlations, then as a single multi-predictor linear model.
+
+## Task 18 — Correlating richness with climate and elevation
+
+::: {.callout-important title="📝 Task 18 — 5 min"}
+a.  This dataset spans both hemispheres (Task 8's latitude plot ran from about −40° to +60°). Why might the **raw** value of `Lat` be a poor way to test "does richness fall with distance from the equator"? Create a new column, `abs_lat`, that fixes this.
+b.  Compute the Pearson correlation between `mean_richness` and each of `Elev`, `abs_lat`, and `Precip`.
+c.  Run `cor.test()` for whichever relationship looks strongest, and report the confidence interval.
+:::
+
+```{r}
+#| label: t18-sol
+# a) distance from the equator, not signed latitude
+
+# b) correlations (use = "complete.obs" handles the 2 missing values from Task 7)
+
+# c) formal test for the strongest relationship
+
+```
+
+## Task 19 — A linear model of richness
+
+::: {.callout-important title="📝 Task 19 — 6 min"}
+Fit a single linear model with `mean_richness` as the response, and `Elev`, `abs_lat`, and `Precip` together as predictors.
+
+a.  Fit and `summary()` the model.
+b.  Which predictors are significant once the other two are accounted for? Does that change your reading of Task 18's elevation correlation?
+c.  How much of the variation in richness does the model explain?
+:::
+
+```{r}
+#| label: t19-sol
+
+# a)  Fit and summary.
+
+# b1)  significant predictors?
+
+# B2) Does that change your reading of Task 18's elevation correlation?
+
+#c).  How much of the variation in richness does the model explain?
+
+```
+
+
+# Wrap-up
+
+Over 19 tasks, one dataset went from a file you had to hunt down on disk to a fitted model with an interpretable R². A few threads worth holding onto:
+
+- **The same question, asked two ways, is a good habit.** Base `R` (`sapply()`) and `tidyverse` (`purrr::map_dbl()`, `dplyr::summarise()`) computed identical richness values throughout — neither is "more correct"; being fluent in both means you can read either style in someone else's code.
+- **"Summarise before you test"** avoided pseudoreplication at every stage: 1,970 transects collapsed to 197 independent localities before any Shapiro–Wilk test, t-test, ANOVA, correlation, or linear model ever ran.
+- **Parametric and non-parametric tests mostly agreed** (Tasks 16-17) — which is itself informative: when a rank-based test and a mean-based test reach the same conclusion, that conclusion is on considerably firmer ground than either alone.
+- **A t-test and an ANOVA are both a linear model wearing a different name** — two groups or several, the underlying machinery producing your p-value was `lm()` all along.
+- **A relationship can hide, or appear, once you control for other variables** — elevation went from "no correlation" to "a significant, negative effect" the moment latitude and precipitation entered the same model alongside it.
