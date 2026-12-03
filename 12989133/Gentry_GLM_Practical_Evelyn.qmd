@@ -1,0 +1,462 @@
+---
+title: "Modelling Diversity Drivers with GLMs: The Gentry Transects"
+subtitle: "Statistical & Geospatial Modelling · Self-Study Practical (companion to Session 7)"
+author: "Evelyn Marchand"
+date: today
+lang: en-GB
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: false
+    code-tools: true
+    code-copy: true
+    embed-resources: true
+    smooth-scroll: true
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| echo: false
+library(tidyverse)
+```
+
+# How this practical works
+
+*Hypothesis under test*: species richness is a **count** — never negative, never fractional. Does modelling it as one, with a Generalised Linear Model, actually change what we conclude about what drives it, compared to the `lm()` toolkit from the last practical?
+
+**Self-study**, built around **11 tasks**, same rhythm as before:
+
+1.  **A short framing** explains the idea before any code.
+2.  **A task** tells you what to fit, compute, or plot — try it yourself first.
+3.  **A collapsed "Live-coding solution"** shows one way to do it, with output and interpretation. Don't open it until you've had a go.
+4.  **A guiding question** asks you to interpret what you found, before moving on.
+
+Tasks build on each other in sequence — copy across anything you're missing from the nearest solution box if you fall behind.
+
+::: {.callout-tip title="Setting up"}
+You'll need `tidyverse` and `MASS` (for `glm.nb()`, the negative binomial GLM).
+
+```{r}
+#| label: student-setup
+#| eval: false
+install.packages(c("tidyverse", "MASS"))
+```
+
+Same locality-level summary as the last two practicals — one row per site (n = 197). One change: instead of `mean_richness` (the average across a locality's 10 transects — a continuous quantity), this practical uses **`total_richness`**, the total number of distinct species recorded across all 10 transects combined. It's a genuine, non-negative integer count — exactly the kind of response a GLM is built for.
+
+```{r}
+#| label: recap-setup
+library(tidyverse)
+load("gentry197.RData")
+gentry_coord <- read.table("gentry_coord.txt", header = TRUE, sep = "\t", row.names = 1)
+
+gentry_summary <- gentry_coord
+gentry_summary$locality <- rownames(gentry_coord)
+gentry_summary$total_richness <- sapply(gentry197, ncol)[gentry_summary$locality]
+gentry_summary$abs_lat <- abs(gentry_summary$Lat)
+gentry_summary$climate <- factor(if_else(gentry_summary$abs_lat < 23.5, "Tropical", "Temperate"),
+                                  levels = c("Temperate", "Tropical"))
+
+head(gentry_summary)
+```
+:::
+
+# Part A — Why a Generalised Linear Model?
+
+## Task 1 — Fitting the same relationship two ways
+
+An ordinary `lm()` assumes a response that can be any real number, with constant variance. A **count** — like `total_richness` — can't go below zero, is always a whole number, and (as you're about to see) usually has variance that grows with the mean. A GLM keeps the same `~` formula syntax, but wraps it in a **distribution** (matched to the response) and a **link function** (connecting the linear predictor to that distribution's mean).
+
+::: {.callout-important title="📝 Task 1"}
+Fit `total_richness ~ Precip` twice: once with `lm()`, once with `glm(family = poisson)`. Compare the two sets of coefficients. Why don't they look remotely similar, even though both describe "richness increasing with rainfall"?
+:::
+
+```{r}
+#| label: t1-sol
+lm_rich <- lm(total_richness ~ Precip, data = gentry_summary)
+glm_rich <- glm(total_richness ~ Precip, family = poisson, data = gentry_summary)
+
+lm_rich # coef is 0.02912 for precip 
+glm_rich # Coef is 0.000206 for precip
+
+
+
+```
+They look very different with richness increasing with rainfall because they are analyzing the data differently. The linear model uses ols to find the best fitting line for that minimizes the RSS for each data point, having a constant variance. In contrast, the glm is using maximum likelihood. The linear model is also assuming a normal distribution of the data and that the data can be any real number. The glm is not assuming normality and with the link function, log(), in this case it is putting constraints on the model so there is not an output of impossible values. 
+
+**Guiding question:** `lm()` can, in principle, predict a negative richness value for a dry-enough site. Can the Poisson model ever do that, given its log link? Why or why not?
+A poisson model will never predict negative richness value for a dry enough site. This is because the log link function fits the data so that it will never be negative, only going from 0 to positive infinity.  
+
+## Task 2 — Diagnostics, and a warning sign
+
+::: {.callout-important title="📝 Task 2"}
+Run the four standard diagnostic plots on the Poisson model from Task 1. Then compute its **overdispersion ratio** — residual deviance divided by residual degrees of freedom, which should sit close to 1 if the Poisson assumption (variance = mean) holds.
+:::
+
+```{r}
+#| label: t2-sol-diag
+#| fig-width: 8
+#| fig-height: 8
+
+plot(glm_rich)
+
+#Overdispertion ratio -- should sit close to 1 
+dispersion_glm_rich <- glm_rich$deviance / glm_rich$df.residual
+dispersion_glm_rich
+
+```
+
+**Guiding question:** A ratio near 35 means the *real* variance in richness is roughly 35 times what a Poisson distribution predicts for a given mean. What would trusting this model's standard errors and p-values as-is risk doing to your conclusions?
+
+Because there is overdispersion it would be unwise to blindly trust the model's standard error and p-values because the variance from the mean is very large. In poisson models it is assumed that the variance equals the mean. Because there is so much variance, this would lead the standard error being smaller than it actually is. Additionally, the p-values would be much smaller than the data actually suggests.   
+
+## Task 3 — Two remedies for overdispersion
+
+::: {.callout-important title="📝 Task 3"}
+Refit `total_richness ~ Precip` twice more: once with `family = quasipoisson`, once with `MASS::glm.nb()` (negative binomial). Compare all three models' standard error for `Precip`, and note which of the three has an AIC available.
+:::
+
+```{r}
+#| label: t3-sol
+
+glm_rich_quasi <- glm(total_richness ~ Precip, family = quasipoisson, data= gentry_summary)
+
+glm_rich_nb <- MASS::glm.nb(total_richness ~ Precip, data = gentry_summary)
+
+summary(glm_rich_quasi) #se: 2.187e-05
+summary(glm_rich_nb) # se:3.277e-05
+summary(glm_rich) #se: 3.794e-06 
+```
+ Only MASS::glm.nb or the negative binomial has AIC. The AIC for this model is 2131.3.  
+ 
+**Guiding question:** If you need to *compare several candidate models* by AIC later in this practical (spoiler: you will, in Task 10), which of these two remedies can actually do that job?
+
+The remedy that should be chosen if you need to compare several candidate models by AIC is the negative binomial model with the MASS package. 
+
+# Part B — A Continuous × Categorical Interaction (ANCOVA)
+
+## Task 4 — Specifying the interaction
+
+::: {.callout-important title="📝 Task 4"}
+Fit `total_richness ~ Precip * climate` as a plain Poisson GLM. Interpret all four coefficients — remember each one is on the log scale.
+:::
+
+```{r}
+#| label: t4-sol
+poisson_glm <- glm(total_richness ~ Precip*climate, family = poisson, data = gentry_summary)
+
+poisson_glm
+summary(poisson_glm$coefficients)
+
+beta_precip <- coef(poisson_glm)["Precip"]
+rr_precip <- exp(beta_precip)
+rr_precip
+
+
+beta_tropclimate <- coef(poisson_glm)["climateTropical"]
+rr_tropclimate <- exp(beta_tropclimate)
+rr_tropclimate
+
+beta_precip_tropclimate <- coef(poisson_glm)["Precip:climateTropical"]
+rr_precip_tropclimate <- exp(beta_precip_tropclimate)
+rr_precip_tropclimate
+
+
+
+
+
+```
+The intercept is 2.8 this refers to the mean when all of the predictors equal zero, so when the climate is not tropical this is the species richness. The precipitation coefficient refers that with every unit increase of precipitation there is a 0.03% increase in total richness regardless to whether it is in a tropical environment or nor. For tropical climates there is a 5X increase in species richness. For coupled precipitation and climate, in tropical climates there is a 99% increase in species richness.  
+
+
+**Guiding question:** Before doing anything else, what should you check about this model before trusting that interaction p-value at all?
+
+Before checking the interaction p-value it is important to check for overdispersion. 
+
+## Task 5 — The overdispersion reversal
+
+::: {.callout-important title="📝 Task 5"}
+Check `glm_ancova`'s overdispersion ratio. Then refit the same formula with `quasipoisson` and with `glm.nb()`, and compare the interaction term's p-value across all three. What happens to your Task 4 conclusion?
+:::
+
+
+```{r}
+#| label: t5-sol
+
+plot(poisson_glm)
+
+#Overdispersion ratio -- should sit close to 1 
+dispersion_poisson_glm <- poisson_glm$deviance / poisson_glm$df.residual
+dispersion_poisson_glm
+#The overdispersion ratio is 21.14
+
+#Refitting 
+poisson_glm_quasi <- glm(total_richness ~ Precip*climate, family = quasipoisson, data= gentry_summary)
+
+poisson_glm_nb <- MASS::glm.nb(total_richness ~ Precip*climate, data = gentry_summary)
+
+summary(poisson_glm)
+summary(poisson_glm_quasi)
+summary(poisson_glm_nb)
+
+```
+After refitting the model, the p-value for the interaction of precipitation and tropical climate is not significant. p> 0.05. 
+
+
+**Guiding question:** This is one of the most common, and most consequential, mistakes in applied count modelling. Why do you think overdispersion inflates *false* confidence (small p-values) rather than just widening the error bars symmetrically in both directions?
+
+Overdispersion inflates false confidence p-values because the standard error is underestimating the variance in the dataset. Therefore when the p-value is calculated, it results in smaller, false positive, p-values.  
+
+
+## Task 6 — A single adjusted effect line
+
+Once a model has more than one predictor, "the effect of rainfall" isn't a single line any more — it depends on what you hold the *other* predictors at. The standard approach: pick a representative value (the mean for a continuous predictor, a reference or representative level for a categorical one), fix everything else there, and vary just the predictor you care about.
+
+::: {.callout-important title="📝 Task 6"}
+Fit the **additive** (no-interaction) negative binomial model, `total_richness ~ Precip + climate`. Then plot predicted richness against a sequence of `Precip` values, with `climate` held fixed at `"Tropical"` (the more common zone in this dataset).
+:::
+
+```{r}
+#| label: t6-sol
+
+add_glm <- MASS::glm.nb(total_richness ~ Precip + climate, data = gentry_summary)
+add_glm
+
+range(gentry_summary$Precip, na.rm =TRUE)
+
+precip_grid <- seq(0, 9000, length.out = 100)
+climate <- gentry_summary[gentry_summary$climate == "Tropical",]
+
+pred_data <-data_frame(
+  Precip = precip_grid,
+  climate = "Tropical")
+
+head(pred_data)
+
+pred_data$predicted_counts <- predict(add_glm, newdata= pred_data, type = "response")
+
+
+plot(predicted_counts ~ Precip, data = pred_data)
+
+ggplot(pred_data, aes(x= Precip, y= predicted_counts))+
+  geom_point()+
+  geom_smooth()+
+  labs(
+    x ="Precipitation (mm)",
+    y ="Predicted Species Counts", 
+    title ="Impact of Precipitation on Predicted Species Counts in Tropical Environments"
+  )
+
+```
+
+**Guiding question:** If you'd instead held `climate` at `"Temperate"`, would the curve's *shape* change, or just its height? (Hint: think about which coefficient in the additive model each choice would and wouldn't touch.)
+
+The shape of the curve would not change because you are only looking at precipitation as the predictor and its relationship with predicted species counts. The sclae of the predicted species will change because there is an impact of climate having an impact on species richness (temperate climates have less species richness).
+
+## Task 7 — The full interaction, visualised
+
+::: {.callout-important title="📝 Task 7"}
+Now plot **both** climate zones' fitted curves together, from the interaction model `nb_ancova` (Task 5). Does the picture match the borderline p-value you found?
+:::
+
+```{r}
+#| label: t7-sol
+
+ precip_grid_new <- seq(0, 9000, length.out = 197)
+climate_new <- gentry_summary$climate
+
+pred_data_new <-data_frame(
+  Precip = precip_grid_new,
+  climate = climate_new)
+
+head(pred_data_new)
+
+pred_data_new$predicted_counts_new <- predict(poisson_glm, newdata= pred_data_new, type = "response")
+
+ggplot(pred_data_new, aes(x= Precip, y= predicted_counts_new, color = climate))+
+  geom_line()+
+  labs(
+    x ="Precipitation (mm)",
+    y ="Predicted Species Counts", 
+    title ="Impact of Precipitation on Predicted Species Counts"
+  )
+
+```
+The p-value for this was 0.065888 and was not significant. The graph does not match this p-value prediction because there does appear to be a significant difference in the change predicted species richness based on precipitation for temperate and tropical climate curves.
+
+**Guiding question:** Given what you can see in this plot, would you report this interaction as a confident finding, a suggestive-but-inconclusive one, or not worth mentioning? Justify your choice.
+ I would report this as a suggestive-but-inconclusive finding. This is because there are differences in steepness of the curves for the different climates however, the p-value does not reflect these differences. Therefore, I would not say that the interaction is significant, but there does seem to be an between the climate and precipitation on species richness.  
+
+# Part C — A Continuous × Continuous Interaction
+
+## Task 8 — Specifying and interpreting it
+
+::: {.callout-important title="📝 Task 8"}
+Fit `total_richness ~ Precip * Elev` with `glm.nb()`. Then use `predict(..., type = "response")` to compare predicted richness at all four combinations of "low" and "high" (10th/90th percentile) rainfall and elevation.
+:::
+
+```{r}
+#| label: t8-sol
+
+precip_elev_nb <- MASS::glm.nb(total_richness ~ Precip *Elev, data = gentry_summary)
+
+summary(precip_elev_nb)
+
+rainfall_low <- quantile(gentry_summary$Precip, 0.1, na.rm=TRUE)
+rainfall_high <- quantile(gentry_summary$Precip, 0.9, na.rm=TRUE)
+
+elev_low <- quantile(gentry_summary$Elev, 0.1, na.rm=TRUE)
+elev_high <-  quantile(gentry_summary$Elev, 0.9, na.rm=TRUE)
+
+
+#Creating new prediction df
+pred_data_lohi <- expand.grid(
+  Precip = c(rainfall_low, rainfall_high),
+  Elev = c(elev_low, elev_high)
+  
+)
+
+predictions <- pred_data_lohi$predicted_counts <- predict(precip_elev_nb, newdata= pred_data_lohi, type = "response")
+predictions
+
+
+
+```
+
+
+**Guiding question:** Both this task's interaction and Task 5's climate interaction land right around p ≈ 0.06–0.07 once properly corrected for overdispersion. Does landing just past the conventional 0.05 threshold mean these effects definitely aren't real?
+
+No, p-values are not definitive and should be thought through with interpretation rather than relying souly on the threshold. These effects may be real, especially because the p-value is only slightly past the threshold. 
+
+## Task 9 — Visualising it: slices and a surface
+
+::: {.callout-important title="📝 Task 9"}
+a) Plot predicted richness against `Precip`, as three lines for `Elev` at its 10th/50th/90th percentiles. b) Then draw a filled contour of predicted richness across the full `Precip` × `Elev` grid.
+:::
+
+```{r}
+#| label: t9-sol-slices
+elev_quantiles <- quantile(gentry_summary$Elev, c(0.1,0.5,0.9), na.rm= TRUE)
+
+precip_seq <- seq(min(gentry_summary$Precip, na.rm =TRUE), 
+                      max(gentry_summary$Precip, na.rm =TRUE), length.out = 100)
+
+
+#create new prediction df
+pred_data_ep <- expand_grid(
+  Elev = elev_quantiles,
+  Precip = precip_seq
+  )
+
+#Prediction 
+pred_data_ep$predicted_counts <- predict(precip_elev_nb, newdata= pred_data_ep, type = "response")
+
+pred_data_ep$Elev <- as.factor(pred_data_ep$Elev)
+pred_data_ep
+
+
+ggplot(data = pred_data_ep, aes(x= Precip, y= predicted_counts, color = Elev))+
+  geom_line()
+
+#b prediction of richness across grid
+contour_grid <- expand.grid(
+  Precip = seq(min(gentry_summary$Precip, na.rm=TRUE), max(gentry_summary$Precip, na.rm = TRUE), length.out =100), 
+  Elev = seq(min(gentry_summary$Elev, na.rm=TRUE), max(gentry_summary$Elev, na.rm = TRUE), length.out =100) 
+  
+)
+
+contour_grid$predicted <- predict(precip_elev_nb, newdata= contour_grid, type = "response")
+
+
+
+ggplot(contour_grid, aes(x= Precip, y = Elev, z =predicted))+
+  geom_contour_filled()+
+  labs(
+    x = "Precipitation (mm)", 
+    y = "Elevation (m)", 
+    title = "Elevation and Precipitation Impact on Species Richness",
+    fill = "Predicted Richness"
+  )
+
+
+```
+
+
+**Guiding question:** If someone only showed you the contour plot and not the coefficient table, could you tell them whether the interaction was "statistically significant"? What does the plot show you that the p-value doesn't, and vice versa?
+
+Although I could not tell them definitively whether the relationship is statistically significant, I would be able to tell them that species richness is impacted by both elevation and precipitation. An increase in precipitation increases species richness and an increase in elevation decreases species richness. Together, sites with low elevation and high precipitation will have high species richness. The p-value could tell us whether these values are actually varying significantly. 
+
+# Part D — Simplifying and Choosing a Model
+
+## Task 10 — Testing whether the interaction earns its place
+
+Two systematic ways to ask "does this term actually help?", beyond eyeballing a p-value: comparing nested models directly with `anova()`, and testing every term for automatic removal with `drop1()`.
+
+::: {.callout-important title="📝 Task 10"}
+a) Use `anova()` to compare the additive `nb_additive` (Task 6) against the interaction `nb_ancova` (Task 5) — for a negative binomial model, `test = "Chisq"` is the appropriate test. b) Run `drop1()` on `nb_ancova` directly. Do the two approaches agree?
+:::
+
+```{r}
+#| label: t10-sol-anova
+
+#a)
+#Likelihood ratio test 
+ltr_result <- anova(add_glm, poisson_glm_nb, test = "Chisq" )
+print(ltr_result)
+
+drop1(add_glm)
+drop1(poisson_glm_nb)
+```
+The two approaches do agree, but present themeselves differently. When running an anova directly on the non-binomial models you get the Likelihood ratio tests of Negative Binomial Models. While when you run the drop1() you directly get the deviance. However, ultimately both are looking at the likelihood ratio. 
+
+**Guiding question:** Given everything from Tasks 4–10, would you report the final model with the `Precip:climate` interaction included, or drop it in favour of the simpler additive version? What's your one-sentence justification?
+I would report the final model with the Precip:climate interatction. Although the p-value is not significant, from the graphs of predicted species richness and decreases the deviance leading to a better fitting model. 
+
+
+## Task 11 — Capstone: the best-supported model overall
+
+::: {.callout-important title="📝 Task 11"}
+Using `glm.nb()`, fit every model from this practical — `Precip`, `climate`, `Precip*climate`, `Precip+climate`, `Precip*Elev`, `Precip+Elev`, and `Precip+climate+Elev` — on the same complete rows of data, and rank them by AIC. Which wins? Write one sentence stating, in plain language, what the evidence says actually drives richness across these 197 forest transects.
+:::
+
+```{r}
+#| label: t11-sol
+#| 
+glm_list <- list(
+precip_glm =  MASS::glm.nb(total_richness ~ Precip, data = gentry_summary), 
+climate_glm =  MASS::glm.nb(total_richness ~ climate, data = gentry_summary),
+precip_climate_interact_glm =  MASS::glm.nb(total_richness ~ Precip*climate, data = gentry_summary), 
+precip_climate_add_glm = MASS::glm.nb(total_richness ~ Precip+climate, data = gentry_summary),
+precip_elev_interact_glm = MASS::glm.nb(total_richness ~ Precip*Elev, data = gentry_summary), 
+precip_elev_add_glm = MASS::glm.nb(total_richness ~ Precip+Elev, data = gentry_summary), 
+all_add_glm =  MASS::glm.nb(total_richness ~ Precip+Elev+climate, data = gentry_summary)
+)
+
+tibble(
+  model = names(glm_list), 
+  AIC = map_dbl(glm_list, AIC)
+) |> arrange(AIC)
+
+
+
+```
+
+**Guiding question:** This is the same broad conclusion (additive beats interactive) the earlier `lm()`-based practical reached with `mean_richness`. Given that `total_richness` and `mean_richness` measure genuinely different things (accumulated vs. per-transect diversity), is that agreement reassuring, coincidental, or something else?
+
+This agreement is reassuring. Because although they are measuring different things, both total_richness and mean_richness should be influenced by the same variables, if those factors influence the accumulated diversity among sites, it would make sense that they also influence the diversity per transect. Therefore it makes sense that the additive model would be the best fit for all. 
+
+# Looking back
+
+Eleven tasks, one recurring lesson under several disguises:
+
+- **`lm()` and `glm()` share a formula syntax but not a coefficient scale** — a Poisson/negative-binomial coefficient is a change in *log* count; `exp()` it for a response ratio.
+- **Overdispersion isn't a footnote — it can flip a conclusion outright.** The `Precip:climate` interaction went from p « 0.001 to p ≈ 0.066 the moment the model's variance assumption was corrected, taking it from "definitely there" to "not conventionally significant."
+- **A coefficient table and a prediction grid answer different questions.** Both interaction terms in this practical were statistically borderline, yet `predict()` at representative values, and the slice/contour plots built from it, showed clear, sizeable, interpretable differences underneath that borderline number.
+- **`anova()`, `drop1()`, and a raw interaction p-value are, underneath, the same likelihood-ratio logic asked three ways** — agreement between them is confirmation, not three independent pieces of evidence.
+- **AIC settled the question a p-value alone couldn't**: the simpler, additive model won outright, once every candidate was compared on equal footing.
