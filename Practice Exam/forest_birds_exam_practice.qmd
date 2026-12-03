@@ -1,0 +1,587 @@
+---
+title: "Forest Bird Diversity in Fragmented Landscapes: Exam Practice"
+author: "Evelyn Marchand"
+date: today
+lang: en-GB
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: false
+    code-tools: true
+    code-copy: true
+    embed-resources: true
+    smooth-scroll: true
+execute:
+  warning: false
+  message: false
+---
+
+
+
+## Introduction
+
+
+Development of the Latrobe Valley for agricultural and industrial purposes has resulted in the fragmentation of forests and loss of habitat for many bird species. Remaining forest fragments are parceled in variable sizes and distances apart. Additionally, each fragment experiences different intensities of livestock grazing. This analysis is focused on how forest fragmentation, patch characteristics, and grazing intensities affect bird abundance.   
+
+### Hypothesis
+
+> **Hypothesis:** *(the ecological/biological reasoning)*
+
+Available habitat is crucial to sustain high bird abundance at a given patch of forest. Less recently isolated patches of forest will have more time to expand and therefore tend to be larger. Larger patches of forest that are less spaced out should offer more available habitat to birds compared to smaller more spaced out patches of forest. Further, altitude impacts bird abundance as sites at lower altitudes may be more heavily grazed. More intensily grazed areas offer less available habitat and more competition from aggressive species like the Noisy Miner which prefer higher grazed areas. 
+
+> **Prediction:** *(what pattern in the data would support that reasoning)*
+
+There is an expected increase in bird abundance in older, larger, less spaced out forest fragments at higher altitudes that have lower grazing intensities. 
+
+## Data Exploration
+
+### Load packages and data
+
+```{r}
+#| label: setup
+install.packages("car")
+install.packages("mgcv")
+install.packages("performance")
+install.packages("see")
+install.packages("broom")
+install.packages("emmeans")
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(dplyr)
+library(car)
+library(broom)
+library(emmeans)
+
+
+setwd("/cloud/project")
+birds <- read_csv("forest.birds.csv")
+
+str(birds)
+summary(birds)
+
+levels_grazing <- c("light", "less than average", "average", "moderately heavy", "heavy")
+
+birds$grazing.intensity <- factor(birds$grazing.intensity, 
+                                  levels = levels_grazing,
+                                  ordered = TRUE)
+
+birds$grazing.intensity
+
+
+```
+
+
+The Loyn, 1987 data set consists of seven variables, six will be used in this analysis as described below. There are a total of 56 observations each representing a forest patch in the Latarobe Valley. 
+
+Bird abundance is the one response variable in the data set representing the count of birds at a given forest patch over a 20 minute period. 
+
+The predictor values consist of patch area, distance to the nearest patch, distance to the nearest large patch, years isolated, and grazing intensity. Patch area is a continuous variable measured in hectares describing how large a given forest patch is. Distance to the nearest patch is a continuous variable measured in kilometers which describes how far the closest forest patch is. Distance to the nearest large patch is another continuous variable measured in kilometers which describes the distance of the nearest forest patch >100 ha. Years isolated is a discrete integer describing the number of years since the forest patch has undergone isolation. The grazing intensity is categorical variable ranging from 1-5 describing the amount of grazing at a given. 1 represents light to no grazing whereas 5 represents heavy/intensive grazing. Altitude is a continuous variable measured in meters describing how far a forest patch is above sea level.     
+
+### Response variable
+
+```{r}
+#| label: explore-response
+#Looking at the distribution of abundance to test for normality 
+ggplot(birds, aes(x = abundance))+
+  geom_histogram()
+qqnorm(birds$abundance)
+qqline(birds$abundance, col = "blue")
+
+shapiro.test(birds$abundance)
+
+
+```
+
+Species abundance is teh average of count variable that contains no zero values. The spread of the data is not normal, therefore it would be best to use a glm. Although this is a count, the values are not discrete therefore using a poisson model may not be the best fit. Alternatively it may be useful to use a glm that is for continuous data which is a gamma or inverse gaussian family. 
+
+### Predictors
+
+
+```{r}
+#| label: explore-predictors
+#Exploring patch area 
+#Basic stats of patch area distribution 
+summary(birds$patch.area)
+sd(birds$patch.area)
+quantile(birds$patch.area)
+
+#Looking at the distribution of the patch area predictor to see if it is normally distributed 
+ggplot(birds, aes(x = patch.area))+
+  geom_histogram()
+qqnorm(birds$patch.area)
+qqline(birds$patch.area, col = "blue")
+
+#Highly skewed to the right
+#Looking at a boxplot to see if there are any outliers 
+plot(birds$patch.area)
+max(birds$patch.area)
+#There are outliers for patch areas at 1000 and 1771
+
+#Checking the log transform of patch.area
+log(birds$patch.area)
+ggplot(birds, aes(x = log(patch.area)))+
+  geom_histogram(bins=56)
+qqnorm(log(birds$patch.area))
+qqline(log(birds$patch.area), col = "blue")
+#Better distribution 
+
+plot(abundance ~ log(patch.area), data = birds)
+
+
+
+#To definitively check for normality 
+shapiro.test(log(birds$patch.area))
+
+
+```
+The patch.area variable on its own has a minimum of 0.10 ha and a maximum of 1771 ha. The median of the data is 7.50 ha. The standard deviation is 266.102 ha which is quite large. There are a few outliers in the data with two plots being larger than the other 54. These two sites have areas of 973 ha and 1771 ha. The data is not normal and is skewed towards the right as shown in the histogram and qq-plot.  
+
+Due to the right skewed distribution displayed in the histogram, I decided to do a log transformation on patch.area. The histogram and qqplot of the log transformed demonstrate a normal distribution. A Shapiro-Wilk normality test describes the resulting distribution as normal as the p>0.05. It is still important to note that the qq-plot is trialing a bit on either end. 
+
+```{r}
+#Exploring dist.nearest
+#Basic stats of dist.nearest distribution 
+summary(birds$dist.nearest)
+sd(birds$dist.nearest)
+quantile(birds$dist.nearest)
+
+#Looking at the distribution of dist.nearest predictor to see if it is normally distributed 
+ggplot(birds, aes(x = dist.nearest))+
+  geom_histogram(bin=50)
+qqnorm(birds$dist.nearest)
+qqline(birds$dist.nearest, col = "blue")
+
+#Skewed right
+
+plot(birds$dist.nearest)
+
+#To definitively check for normality 
+shapiro.test(birds$dist.nearest)
+shapiro.test(log(birds$dist.nearest))
+
+```
+The distance nearest variable has a minimum of 26 kilometers the maximum distance is 1427 km. The median of the data is 234 km. The standard deviation is 219.10 km. From a histogram and qq-plot dist.nearest does not appear to be normally distributed. There is one major outlier which is at 1427 km. After a Shapiro Wilkes test both the not transformed and log transformed dist.nearest values are not normal. 
+
+```{r}
+#Exploring dist.larger
+#Basic stats of dist.larger distribution 
+summary(birds$dist.larger)
+sd(birds$dist.larger)
+quantile(birds$dist.larger)
+
+#Looking at the distribution of dist.nearest predictor to see if it is normally distributed 
+ggplot(birds, aes(x = dist.larger))+
+  geom_histogram()
+qqnorm(birds$dist.larger)
+qqline(birds$dist.larger, col = "blue")
+#Skewed right
+plot(birds$dist.larger)
+
+#Looking at the log transform of dist.larger 
+ggplot(birds, aes(x = log(dist.larger)))+
+  geom_histogram()
+qqnorm(log(birds$dist.larger))
+qqline(log(birds$dist.larger), col = "blue")
+
+#To definitively check for normality 
+shapiro.test(birds$dist.larger)
+shapiro.test(log(birds$dist.larger))
+```
+The distance to the nearest largest site has a maximum of 4426 km and a minimum of 26 km. The median of this variable is 338 km. The standard deviation of the data is 916 km. There are a few outliers with the largest one being at 4426 km. A histogram and qq-plot reveal a non-normal distribution with the data being skewed towards the right. The log transform of distance largest does create a normal distribution verified by a histogram, qq-plot and shapiro-wilkes test. 
+
+```{r}
+#Exploring years since isolation 
+#Basic stats of years since isolation distribution 
+summary(birds$yrs.isolation)
+sd(birds$yrs.isolation)
+quantile(birds$yrs.isolation)
+
+#Looking at the distribution of dist.nearest predictor to see if it is normally distributed 
+ggplot(birds, aes(x = yrs.isolation))+
+  geom_histogram()
+qqnorm(birds$yrs.isolation)
+qqline(birds$yrs.isolation, col = "blue")
+
+shapiro.test(birds$yrs.isolation)
+
+
+```
+The years since isolation response has a maximum of 93 years and a minimum of 7 years. When checking for normality with a histogram, qqplot and shapir-wilkes it is clear that the distribution is not normal. There is trailing in the middle of the range for years since isolation. Because there is no trailing at the ends of the response variable, it would not be appropriate to use a log transformation.  
+
+```{r}
+#Exploring altitude
+#Basic stats of altitude distribution 
+summary(birds$altitude)
+sd(birds$altitude)
+quantile(birds$altitude)
+
+#Looking at the distribution of dist.nearest predictor to see if it is normally distributed 
+ggplot(birds, aes(x = altitude))+
+  geom_histogram()
+qqnorm(birds$altitude)
+qqline(birds$altitude, col = "blue")
+#Skewed right
+plot(birds$altitude)
+
+shapiro.test(birds$altitude)
+
+```
+Altitude has a minimum of 60 m and a maximum of 260 m. The standard deviation is 43.5 m. There are not any clear outliers. After a histogram, qq-plot and Shapiro-Wilkes test it can be determined that altitude is normally distributed. 
+
+```{r}
+#Exploring grazing intensity
+#Basic stats of altitude distribution 
+summary(birds$grazing.intensity)
+
+#Creating a bargraph 
+ggplot(birds, aes(x=grazing.intensity))+
+  geom_bar()
+
+```
+For the grazing intensity 13 of the sites have light grazing, 8 of the sites have less than average grazing, 15 of the sites have average grazing, 7 of the sites have moderately heavy grazing and 13 of the sites have heavy grazing. There is not equal distribution among all of the grazing intensities.   
+
+### Covariance and collinearity
+
+
+```{r}
+#| label: covariance
+#Looking at the relationship between the response and each predictor 
+
+#Looking at abundance and patch.area 
+cor(birds$abundance, birds$patch.area, method = "spearman")
+#stongly correlated--0.79 
+cor.test(birds$abundance, birds$patch.area, method = "spearman")
+
+#plot abundance and patch.area
+plot(abundance~log(patch.area), data = birds)
+
+
+```
+The response variable, abundance, is strongly correlated with the predictor, patch.area, this suggests that there is a monotonic relationship between the two variables. When plotted against each other a positive relationship is observed suggesting that abundance increases with patch.area.  
+
+```{r}
+cor(birds$abundance, birds$dist.nearest, method = "spearman")
+
+#weakly correlated--0.11
+plot(abundance~dist.nearest, data = birds)
+
+birds %>%
+  filter(between(dist.nearest, 0.1, 973)) %>%
+  ggplot(aes(x=dist.nearest, y= abundance)) +
+  geom_point()
+```
+The response variable is not correlated with the predictor variable distance nearest as demonstrated from the spearman correlation and the scatterplot of the two variables. Even when the distance nearest outlier is removed from the relationship, no correlation is observed.    
+
+```{r}
+cor(birds$abundance, birds$dist.larger, method = "spearman")
+cor(birds$abundance, log(birds$dist.larger), method = "spearman")
+#weakly correlated--0.12
+
+plot(abundance~dist.larger, data = birds)
+plot(abundance~log(dist.larger), data = birds)
+```
+The response variable is not correlated to with the predictor variable distance larger which is demonstrated in the spearman correlation and the scatterplot of the variables. 
+
+
+```{r}
+cor(birds$abundance, birds$altitude, method = "spearman")
+cor.test(birds$abundance, birds$altitude, method = "spearman")
+#weak-moderate correlation -- 0.35
+plot(abundance~altitude, data = birds)
+
+```
+There is a moderate correlation between abundance and altitude suggesting a possible monotonic relationship between the two variables. 
+
+```{r}
+cor(birds$abundance, birds$yrs.isolation, method = "spearman")
+#moderate correlation -0.42
+cor.test(birds$abundance, birds$yrs.isolation, method = "spearman")
+
+plot(abundance~yrs.isolation, data = birds)
+
+```
+There is a moderate negative relationship between abundance and years isolation. It is still unclear whether this relationship is linear. 
+
+```{r}
+#Looking at grazing and abundance boxplot-- outliers and trends 
+ggplot(birds, aes(x=grazing.intensity, y = abundance))+
+  geom_boxplot()
+
+#Looking for heteroscedacity between groups-- are the spread of data in each group comparable 
+leveneTest(abundance~grazing.intensity, data = birds)
+#p>0.05 so the levels are comparable 
+
+#Looking to see if there are differences in abundance between sites based on grazing.intensity
+aov_abundance <- aov(abundance ~ grazing.intensity, data = birds)
+summary(aov_abundance)
+
+par(mfrow = c(2, 2))
+plot(aov_abundance)
+
+#Some rows have been flagged: 18,9,1-- what are these points?
+sr <- rstandard(aov_abundance)
+head(birds[order(-sr), c("grazing.intensity", "abundance")])
+
+#Post-hoc tests to see which grazing.intensities differ-- Tukey HSD
+TukeyHSD(aov_abundance)
+#heavy is significantly different from all other grazing intensities p<0.05
+
+
+```
+Abundance and grazing may be related. Visually, the boxplot of these variables describes that heavy grazing decreases abundance. This is further supported by the  heavy grazing being significantly different than the other grazing.intensities. 
+
+```{r}
+#Looking to see if there is any correlation between predictors 
+cor_list <- list(
+  "area_nearest" = cor(birds$patch.area, birds$dist.nearest, method = "spearman"),
+  "area_larger"= cor(birds$patch.area, birds$dist.larger, method = "spearman"),
+  "area_alt"= cor(birds$patch.area, birds$altitude, method = "spearman"),
+  "area_yrs.isolation"= cor(birds$patch.area, birds$yrs.isolation, method = "spearman"),
+  "nearest_larger" = cor(birds$dist.nearest, birds$dist.larger, method = "spearman"),
+  "nearest_alt"= cor(birds$dist.nearest, birds$altitude, method = "spearman"),
+  "nearest_yrs.isolaton" = cor(birds$dist.nearest, birds$yrs.isolation, method = "spearman"),
+  "larger_alt" = cor(birds$dist.larger, birds$altitude, method = "spearman"),
+  "larger_yrs.isolation" = cor(birds$dist.larger, birds$yrs.isolation, method = "spearman"),
+  "alt_yrs.isolation"  = cor(birds$altitude, birds$yrs.isolation, method = "spearman")
+)
+
+cor_list
+```
+The predictors distance nearest and distance larger are moderately positively correlated to plot area. The predictors distance to nearest plot and distance to largest plot are strongly correlated, which should be taken into account when creating models. 
+
+### Data quality checks
+
+
+```{r}
+#Checking for outliers-- focusing on nearest.dist and nearest.largest-- do they impact the model 
+birds_clean <- birds[birds$dist.nearest <= 1426, ]
+birds_clean <- birds_clean[birds_clean$dist.larger<= 4425, ]
+
+model_full <- lm(abundance ~ dist.nearest, data = birds)
+model_clean <- lm(abundance ~ dist.nearest, data = birds_clean)
+ coef(model_full)
+ coef(model_clean)
+ 
+model_full_larger <- lm(abundance ~ dist.larger, data = birds)
+model_clean_larger <- lm(abundance ~ dist.larger, data = birds_clean)
+ coef(model_full_larger)
+ coef(model_clean_larger)
+ 
+#dist.nearest 1426 has a lot of influence on the model, exclude from the model 
+#dist.larger 4425 has a lot of influence on the model, exclude from model, not necessarily representative of the general trend of distance larger and abundance
+ 
+ 
+#Looking to see if there are differences in abundance between sites based on grazing.intensity-- do these errors come up in this analysis
+aov_abundance <- aov(abundance ~ grazing.intensity, data = birds)
+summary(aov_abundance)
+
+par(mfrow = c(2, 2))
+plot(aov_abundance)
+
+#Some rows have been flagged: 18,9,1-- what are these points?
+sr <- rstandard(aov_abundance)
+head(birds[order(-sr), c("grazing.intensity","dist.nearest", "dist.larger", "abundance")])
+```
+In the data exploration above there were two clear outliers in distance nearest and distance larger. To test whether these outliers were influential I fit a model with the outlier and without the outlier. From this analysis it can be determined that the outlier for both distance nearest and distance larger have influence over the model. For distance nearest, inclusion of the outlier shifted the slope from 0.004 abundance per km of distance increase to 0.01 (with the outlier) abundance per km of distance increase. This outlier also shows up in the flagged values from the diagnostic plots. Therefore, I am choosing to exclude this outlier from future analysis because it is highly influential but not necessarily representative of the rest of the data. I am also excluding the outlier from distance larger because it is highly influential as it shifted the slope from -1.5 abundance per km to 0.001 abundance per km.   
+
+
+## Model Planning
+
+
+Based on the above analysis, I expect the relationship to be linear. This is because there is a monotonic relationship betwen patch.area and abundance. Other factors may be altitude which which also has a loose linear relationship. Years since isolation may not be linear and must be explored further. There are possible interaction terms in the data. For instance, the patch area and grazing intensity may have an interactive effect because smaller, heavily grazed patches tend to attract the Noisy Miner which will decrease species abundance. 
+
+The best distribution family for this model is a gamma distribution. Before data exploration I thought that a poisson model may be the best due to the abundance being count based. However, it is important to notice that the data is a count based average. The average aspect is what makes a poisson model unfit as it introduces non-discrete values which the poisson distribution family does not know how to handle. The gamma distribution function is a better choice as it is used for continuous data that cannot dip below 0. Further, gamma models are appropriate as they are helpful with right skewed data. Most of the variables in the data set are skewed to the right as demonstrated in the above analysis. 
+
+As a glm, gamma models do not assume normality in the data set. GLMs do assume that observations and residuals are independent of each other. In gamma models, it is also assumed that the variance is proportional to the square root of the mean, therefore overdispersion is not an issue as a parameter is already built into the model to address it. In glms a link function is used to transform the data, therefore when looking at the x-axis will be in the link scale, and with the use of gamma this is log scale. For interpretation of the coefficients it is important ot remember that one unit change in x will multiply the expected response by exp(B). It is also important to note that the deviance residuals for these plots are not expected to be symmetric. The deviance is comparing the fitted models log-likelihood to a perfectly fit model.   
+
+```{r}
+#Looking at model fit to determine interaction terms 
+
+
+model_list <-  list(
+  "patch_area" = glm(abundance ~ patch.area, data = birds_clean, family = Gamma(link = "log")), 
+"grazing_intensity" = glm(abundance ~ grazing.intensity, data = birds_clean, family = Gamma(link = "log")),
+"altitude" = glm(abundance ~ altitude, data = birds_clean, family = Gamma(link = "log")), 
+"dist.nearest" = glm(abundance ~ dist.nearest, data = birds_clean, family = Gamma(link = "log")),
+"dist.largest"  =glm(abundance ~ dist.larger, data = birds_clean, family = Gamma(link = "log")), 
+"add" = glm(abundance ~ altitude + patch.area + grazing.intensity, data = birds_clean, family = Gamma(link = "log")), 
+"interact_area_graze" = glm(abundance ~ patch.area * grazing.intensity, data = birds_clean, family = Gamma(link = "log")),
+"add_area_graze" = glm(abundance ~ patch.area + grazing.intensity, data = birds_clean, family = Gamma(link = "log")),
+"add_area_graze_alt" = glm(abundance ~ patch.area + grazing.intensity+ altitude, data = birds_clean, family = Gamma(link = "log")),
+"interact_area_alt" = glm(abundance ~ patch.area * altitude, data = birds_clean, family = Gamma(link = "log"))
+
+)
+tibble(model = names(model_list), AIC = map_dbl(model_list, AIC))  |> arrange(AIC)
+
+
+glm_ancova <- glm(abundance ~ patch.area * grazing.intensity, data = birds_clean, family = Gamma(link = "log"))
+summary(glm_ancova)
+
+
+
+```
+
+
+## Methods
+
+
+In the proposed model I used base R version 4.6.1, car version 3.1-5 and dplyr version 1.2.1 for data exploration and creation of a generalized linear model. A generalized linear model is similar to a linear model with one major structural difference. This difference is referred to as the link function. This function links the expected value of the response variable to the predictors. The overall structure of the generalized linear model consists of the random component (yi) set equal to the link function. The link function is equal to the systematic component representing the predictors. This is them added to the error. Summary() will be used to extract the coefficients from the model. This will provide the coefficient estimates describing that a one unit change multiplies the response by exp(B). The deviance describes the unexplained variation in a model. These estimates can then be used to make predictions. 
+
+
+### Model specification
+
+
+$$
+\text{abundance}_i \sim \text{Gamma}(\lambda_i), \quad
+\log(\lambda_i) = \beta_0 + \beta_1 \cdot \text{patch\_area}_i + \beta_2 \cdot \text{grazing\_intensity}_i + \beta_3 \cdot \text{patch\_area}_i\cdot\text{grazing\_intensity}_i
+$$
+
+
+```{r}
+#| label: fit-model
+
+#Model 
+#glm_model <- glm(abundance ~ patch.area * grazing.intensity, data = birds_clean, family = Gamma(link = "log"))
+#summary(glm_model)
+
+glm_model_full <- glm(abundance ~ patch.area * grazing.intensity, data = birds, family = Gamma(link = "log"))
+summary(glm_model_full)
+
+
+```
+
+## Model Validation
+
+
+```{r}
+#| label: validate-model
+#model comparison to determine whether interaction improves the model 
+glm_simple <-glm(abundance ~ patch.area + grazing.intensity, data = birds_clean, family = Gamma(link = "log"))
+summary(glm_model_full) 
+
+lrt_test <- anova(glm_simple, glm_model, test = "Chisq")
+print(lrt_test)
+interaction_pvalue <- lrt_test$`Pr(>Chi)`[2]
+cat("\nInteraction p-value:", round(interaction_pvalue, 4), "\n")
+cat("Significant interaction?", interaction_pvalue < 0.05, "\n\n")
+#Model interaction is significant 
+
+
+par(mfrow = c(2, 2))
+plot(glm_model)
+
+
+```
+
+The model is adequate as the diagnostic plots look good. One aspect to note is that the same outliers are flagged in the previous diagnostic plots. Further, comparison of the residual and null model deviance is significant.   
+
+## Results
+
+```{r}
+#| label: results-table
+tidy(glm_model, conf.int =TRUE)
+
+#Extracting the coefficients 
+exp(coef(glm_model))
+
+```
+The glm that was chosen, has coeficients with outputs that represent the best fitting relationship (linear, quadratic, cubic, etc.) when increaseing in level. In the glm the significant coefficients were patch area and grazing intensity increasing linearly (p<0.05). The magnitude of the effects can be determined by taking the exponential of the coefficient which provides the rate ratio. In this case the rate ratio of grazing intensity as it increases among levels in a linear fashion is 0.23 change in abundance per level. For patch area alone the increase is 1.04 increase in abundance per 1 ha increase in patch area. Together, with these factors interacting, as grazing intensity increases and patch area increases by 1 ha the abundance increases by 1.07. 
+
+```{r}
+#| label: results-figure
+
+trend <- emtrends(glm_model_full, ~ grazing.intensity, var = "patch.area")
+trend_df <- as.data.frame(trend)
+
+ggplot(trend_df, aes(grazing.intensity, exp(patch.area.trend),
+                  ymin = exp(lower.CL), ymax = exp(upper.CL))) +
+  geom_pointrange() +
+  labs(x = "Grazing Intensity",
+       y = "Rate Ratio ", 
+       title = "Rate Ratio of Abundance per ha of Patch Area")
+
+```
+Using emmtends, it is possible to extract the rate ratio of each grazing intensity. From light grazing to moderately heavy grazing the rate ratio per hectare of patch area increases. Heavily grazed plots have a lower rate ratio compared to moderately heavy plots. 
+
+
+### Predictions
+
+
+```{r}
+#| label: predictions
+
+
+area_seq <- seq(min(birds$patch.area, na.rm = TRUE), max(birds$patch.area, na.rm = TRUE), length.out = 100)
+glm_grid <- expand.grid(
+  patch.area = area_seq, 
+  grazing.intensity = levels(birds$grazing.intensity)
+)
+
+predictor <- predict(glm_model_full, newdata = glm_grid, type = "link", se.fit = TRUE)
+
+glm_grid$fit <- exp(predictor$fit)
+glm_grid$lo <- exp(predictor$fit - 1.96 * predictor$se.fit)
+glm_grid$hi <- exp(exp(predictor$fit + 1.96 * predictor$se.fit))
+
+
+ggplot(birds_clean, aes(x = patch.area, y = abundance, color = grazing.intensity)) +
+  geom_line(data = glm_grid,
+            aes(x = patch.area, y = fit, color = grazing.intensity)) +
+  coord_cartesian(xlim = c(0, 500), ylim = c(0, 100)) +
+  labs(x = "Patch Area (ha)", 
+       y = "Abundance",
+       title = "Patch Area and Grazing Intensity Impacts on Abundance", 
+       color = "Grazing Intensity")+
+  theme_classic()
+
+
+```
+
+## Discussion
+
+
+
+The above stated hypothesis is that less recently isolated patches of forest will have more time to expand and therefore tend to be larger. Larger patches of forest that are less spaced out should offer more available habitat to birds compared to smaller more spaced out patches of forest. Further, altitude impacts bird abundance as sites at lower altitudes may be more heavily grazed. More intensely grazed areas offer less available habitat and more competition from aggressive species like the Noisy Miner which prefer higher grazed areas. 
+
+The above analysis partially supports my aforementioned hypothesis. The grazing intensity does have an impact on the bird abundance at heavily grazed sites. At these sites grazing intensity diminishes the species abundance compared to less heavily grazed sites even as patch area increases. However, at sites with lower grazing intensities patch area is more influential and the rate of abundance per ha of patch area increases even as grazing intensity increases. At light grazing sites patch area has less of an influence over abundance with the abundance of birds staying relatively consistent even as patch area increases. It is important to recognize that the influence that heavily grazed sites have on bird abundance may be caused by the Noisy Miner presence rather than the grazing itself. 
+
+The analysis does not support whether or not older sites and how the distribution of sites impact bird abundance. From the above data exploration and analysis there appeared to be little correlation between abundance and the distribution of sites, whether that is the nearest site or the nearest larger site. The impact of these variables is inconclusive from the chosen model as they were left out due to having little impact on the full model's fit (AIC). Further, years since isolation was excluded as it also had little impact of the full model's fit (AIC). This may be due to years since isolation having little impact on the abundance, or due to skewed data. For years since isolation there are little data for sites that have been isolated for a moderate amount of time. This makes it difficult to define a trend that is not biased by new isolation or very old isolation. A way to address this would be to split the data into younger plots and older plots. Alternatively, the selected plots could have included more moderately aged plots. 
+
+
+## References
+
+Ford, C. (2022, October 28). Getting started with gamma regression. UVA Library StatLab.    https://library.virginia.edu/data/articles/getting-started-with-gamma-regression
+
+Fox J, Weisberg S (2019). _An R Companion to Applied Regression_, Third edition. Sage, Thousand Oaks CA.
+  <https://www.john-fox.ca/Companion/>.
+
+H. Wickham. ggplot2: Elegant Graphics for Data Analysis. Springer-Verlag New York, 2016.
+
+Lenth R, Piaskowski J (2026). _emmeans: Estimated Marginal Means, aka Least-Squares Means_. R package version 2.0.4,
+  <https://rvlenth.github.io/emmeans/>.
+  
+Loyn, R. H. (1987). Effects of patch area and habitat on bird abundances, species numbers and tree health in fragmented Victorian forests. In D. A.     Saunders, G. W. Arnold, A. A. Burbidge, & A. J. M. Hopkins (Eds.), Nature conservation: The role of remnants of native vegetation (pp. 65-77).       Surrey Beatty & Sons.
+
+Robinson D, Hayes A, Couch S, Hvitfeldt E (2026). _broom: Convert Statistical Objects into Tidy Tibbles_. R package version
+  1.0.13, <https://broom.tidymodels.org/>.
+  
+Russ Length. (2023, October 22). Interpretation of trends in ordinal regression with emmeans [Online forum post]. Cross Validated.     https://stats.stackexchange.com/questions/628935/interpretation-of-trends-in-ordinal-regression-with-emmeans
+
+Wickham H, François R, Henry L, Müller K, Vaughan D (2026). _dplyr: A Grammar of Data Manipulation_. R package version 1.2.1,
+  <https://dplyr.tidyverse.org>.
+  
+Wickham H, Hester J, Bryan J (2026). _readr: Read Rectangular Text Data_. R package version 2.2.0,
+  <https://readr.tidyverse.org>.
+  
+Wickham H, Averick M, Bryan J, Chang W, McGowan LD, François R, Grolemund G, Hayes A, Henry L, Hester J, Kuhn M, Pedersen TL,
+  Miller E, Bache SM, Müller K, Ooms J, Robinson D, Seidel DP, Spinu V, Takahashi K, Vaughan D, Wilke C, Woo K, Yutani H
+  (2019). “Welcome to the tidyverse.” _Journal of Open Source Software_, *4*(43), 1686. doi:10.21105/joss.01686
+  <https://doi.org/10.21105/joss.01686>.
+
+
+
+

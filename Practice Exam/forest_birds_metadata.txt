@@ -1,0 +1,77 @@
+# METADATA: Forest Bird Abundance in fragmented patches (Loyn, 1987)
+
+
+## 1. GENERAL INFORMATION
+- **Dataset Title:** Effects of Patch Area and Habitat Modification on Values of Forest Birds in the Latrobe Valley
+- **Principal Investigator:** Richard H. Loyn
+- **Publication Year:** 1987
+- **Geographic Coverage:** Latrobe Valley, southeastern Victoria, Australia
+- **Temporal Coverage:** Data collected in the 1980s
+- **Data Source:** Loyn, R. H. (1987). "Effects of patch area and habitat modification on micro-ecosystems: values of forest birds in the Latrobe Valley, Victoria." In Nature Conservation: The Role of Remnants of Native Vegetation (Saunders, D. A., Arnold, G. W., Burbidge, A. A., and Hopkins, A. J. M., eds.), pp. 269–277. Surrey Beatty & Sons, Chipping Norton, NSW.
+
+## 2. STUDY DESCRIPTION AND CONTEXT
+The dataset consists of observations from 56 forest patches (remnants) in the Latrobe Valley, Victoria, Australia. The primary objective of the study was to analyze how forest fragmentation, patch characteristics, and livestock grazing affect forest bird populations (abundance and species richness). It is widely used as a classic teaching dataset for multiple linear regression, log-transformations, and variable selection methods in statistics.
+
+## 3. FILE SPECIFICATIONS
+- **Format:** Text file metadata supporting 'forest.birds' data table
+- **Number of Observations:** 56 forest patches (rows)
+- **Number of Variables:** 7 (1 dependent variable, 6 predictor variables)
+
+## 4. VARIABLE DICTIONARY
+
+### Dependent Variable
+1. **abundance (Bird Abundance):** 
+   - **Description:** Average number of forest birds encountered during a standard 20-minute count session in the patch.
+   - **Type:** Continuous (Count-based average)
+   - **Transformation Note:** Often modeled directly or log-transformed depending on the residual diagnostics.
+
+### Predictor Variables
+2. **patch.area (Patch Area):**
+   - **Description:** Total surface area of the isolated forest patch.
+   - **Unit:** Hectares (ha)
+   - **Type:** Continuous
+   - **Statistical Note:** Highly skewed; typically requires a logarithmic transformation (log10 or natural log) in regression modeling.
+
+3. **dist.nearest (Distance to Nearest Patch):**
+   - **Description:** Distance from the edge of the patch to the edge of the nearest native forest patch.
+   - **Unit:** Kilometers (km)
+   - **Type:** Continuous
+
+4. **dist.larger (Distance to Nearest Large Patch):**
+   - **Description:** Distance from the edge of the patch to the edge of the nearest large native forest patch (> 100 ha).
+   - **Unit:** Kilometers (km)
+   - **Type:** Continuous
+
+5. **yrs.isolation (Years Since Isolation):**
+   - **Description:** The number of years elapsed since the patch was completely isolated by land clearing.
+   - **Unit:** Years
+   - **Type:** Discrete integer
+
+6. **grazing.intensity (Grazing Intensity Index):**
+   - **Description:** An assessment of domestic livestock grazing intensity within the patch.
+   - **Scale:** 1 to 5
+   - **Categories:**
+     - 1 = Light / No grazing
+     - 2 = Low grazing
+     - 3 = Moderate grazing
+     - 4 = Substantial grazing
+     - 5 = Heavy / Intensive grazing (highly degraded understory)
+   - **Type:** Ordinal / Factor
+
+7. **altitude (Altitude):**
+   - **Description:** The average elevation of the forest patch above mean sea level.
+   - **Unit:** Meters (m)
+   - **Type:** Continuous
+
+8. **yrs.isolation (Years Since Isolation):**
+   - **Description:** T The year the patch was isolated by fragmentation of local environment..
+   - **Unit:** Year
+   - **Type:** date
+
+## 5. KEY ECOLOGICAL INSIGHTS FOR MODELING
+- **The "Noisy Miner" Effect:** Small patches subjected to intensive livestock grazing (GRAZE = 4 or 5) experience severe understory degradation. This creates a preferred habitat for aggressive, edge-dwelling species like the Noisy Miner (*Manorina melanocephala*), which aggressively exclude smaller, insectivorous forest birds, sharply decreasing overall forest bird abundance.
+- **Area Thresholds:** Forest bird abundance and richness scale logarithmically with patch area. Patches smaller than 10-30 ha often show a significant drop-off in true forest specialist birds.
+- **Multicollinearity:** Several predictor variables may exhibit collinearity (e.g., smaller patches often have higher grazing scores or shorter isolation histories). Care should be taken during variable selection (e.g., using AIC or VIF diagnostics).
+
+## 6. DATA CLEANING & REPRODUCTION NOTES
+- When importing this dataset into R or Python, ensure that `GRAZE` is treated as an ordinal factor/categorical variable rather than a simple numeric continuous integer to accurately capture its step-wise effect.
